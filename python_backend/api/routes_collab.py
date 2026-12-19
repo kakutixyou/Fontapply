@@ -331,7 +331,15 @@ async def handle_presence(
     if not isinstance(cursor_y, (int, float)):
         raise ValueError("Invalid cursor y coordinate")
 
+    cursor_x = int(cursor_x)
+    cursor_y = int(cursor_y)
+
     glyph_id = message.get("selected_glyph")
+
+    if glyph_id is not None and not isinstance(glyph_id, str):
+        raise ValueError("Invalid selected_glyph")
+
+    glyph_id = glyph_id or ""
 
     connection_manager.update_presence(
         session_id,
@@ -392,13 +400,21 @@ async def handle_operation(
     if not isinstance(content, dict):
         raise ValueError("Operation content must be an object")
 
+    glyph_id = message.get("glyph_id")
+
+    if glyph_id is None:
+        raise ValueError("glyph_id is required")
+
+    if not isinstance(glyph_id, str):
+        raise ValueError("Invalid glyph_id")
+
     op = Operation(
         id=str(uuid.uuid4()),
         type=op_type,
         user_id=user_id,
         session_id=session_id,
         project_id=project_id,
-        glyph_id=message.get("glyph_id"),
+        glyph_id=glyph_id,
         timestamp=datetime.now(
             timezone.utc
         ).timestamp(),
