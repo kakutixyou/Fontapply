@@ -6,6 +6,13 @@ const { compose, splitText, preset, recipes } = vm.runInNewContext(
   script + ";({compose,splitText,preset,recipes})",
 );
 assert.equal(splitText("か\u3099👩‍💻").length, 2);
+const kana = compose({
+  text: "かか\u3099",
+  base: "Mono",
+  rules: [{ group: "custom", chars: "か\u3099", rate: 100, font: "Serif" }],
+});
+assert.equal(kana.chars[0].font, "Mono");
+assert.equal(kana.chars[1].font, "Serif");
 for (const key of Object.keys(recipes)) {
   const doc = preset(key, "あいうえABC1");
   assert.equal(compose(doc).chars[0].font, doc.base);

@@ -57,14 +57,42 @@ function refreshDirty() {
   if (dirty) window.addEventListener("beforeunload", warnBeforeLeaving);
   else window.removeEventListener("beforeunload", warnBeforeLeaving);
 }
-function showAssignments() {
+function showAssignments({ chars, totals }) {
   refreshDirty();
   $("outlines").checked = !!doc.useOutlines;
-  $("mapping").textContent = compose(doc)
-    .chars.map(
-      (c) => c.char + " → " + (shapeFor(doc, c.char) ? "保存字形" : c.font),
-    )
+  const applied = totals.map(() => 0);
+  let outlines = 0,
+    alternate = 0;
+  $("mapping").textContent = chars
+    .map((c) => {
+      const label = c.char === " " ? "空白" : c.char;
+      if (shapeFor(doc, c.char)) {
+        outlines++;
+        return label + " → 保存字形";
+      }
+      if (c.font !== doc.base) alternate++;
+      const rule = c.ruleIndex;
+      if (rule !== undefined) applied[rule]++;
+      const source = rule === undefined ? "ベース" : "ルール " + (rule + 1);
+      return label + " → " + c.font + "（" + source + "）";
+    })
     .join("　");
+  $("rules")
+    .querySelectorAll(".rule-count")
+    .forEach((node, i) => {
+      node.textContent =
+        "選択 " + totals[i] + " 字 ・ 最終適用 " + applied[i] + " 字";
+    });
+  $("count").textContent =
+    "全 " +
+    chars.length +
+    " 字　ベース " +
+    (chars.length - outlines - alternate) +
+    " 字 ・ 別書体 " +
+    alternate +
+    " 字 ・ 保存字形 " +
+    outlines +
+    " 字";
 }
 function mode() {
   document.body.classList.toggle("mix", mixing);

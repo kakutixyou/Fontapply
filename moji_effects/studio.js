@@ -46,17 +46,8 @@ function draw() {
       current.start +
       "–" +
       (current.end || "末");
-  showAssignments();
+  showAssignments(compose(doc));
   render(ctx, previewDocument(), +$("time").value / 1000);
-  const { chars, totals } = compose(doc);
-  $("count").textContent =
-    "各ルール " +
-    totals.join(" ・ ") +
-    "　変更後 " +
-    chars.filter((c) => c.font !== doc.base).length +
-    " / " +
-    chars.length +
-    " 字が別書体";
 }
 function el(parent, tag, text = "") {
   let node = document.createElement(tag);
@@ -244,6 +235,20 @@ function ui() {
   doc.rules.forEach((r, i) => {
     const box = el($("rules"), "div");
     el(box, "hr");
+    const priority = row(box, "ルール " + (i + 1));
+    for (const step of [-1, 1]) {
+      const target = i + step;
+      const moveRule = button(priority, step < 0 ? "↑" : "↓", () => {
+        [doc.rules[i], doc.rules[target]] = [doc.rules[target], doc.rules[i]];
+        commit();
+      });
+      moveRule.disabled = target < 0 || target >= doc.rules.length;
+      moveRule.setAttribute(
+        "aria-label",
+        "ルール" + (i + 1) + (step < 0 ? "を上へ" : "を下へ"),
+      );
+    }
+    el(box, "small").className = "rule-count";
     select(box, groups, r, "group", "対象");
     if (r.group === "custom") field(box, "対象文字", r, "chars", "text");
     select(box, choices, r, "font", "書体");

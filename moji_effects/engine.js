@@ -47,17 +47,19 @@ function compose(doc) {
     i,
     font: doc.base,
   }));
-  const totals = doc.rules.map((r) => {
+  const totals = doc.rules.map((r, ruleIndex) => {
+    const custom = r.group === "custom" ? new Set(splitText(r.chars)) : null;
     const targets = chars.filter(({ char }) =>
-      r.group === "custom"
-        ? r.chars.includes(char)
-        : patterns[r.group].test(char),
+      r.group === "custom" ? custom.has(char) : patterns[r.group].test(char),
     );
     const n = Math.round((targets.length * r.rate) / 100);
     targets
       .sort((a, b) => random(a.i) - random(b.i))
       .slice(0, n)
-      .forEach((c) => (c.font = r.font));
+      .forEach((c) => {
+        c.font = r.font;
+        c.ruleIndex = ruleIndex;
+      });
     return n + "/" + targets.length;
   });
   return { chars, totals };

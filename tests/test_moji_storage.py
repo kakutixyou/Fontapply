@@ -355,3 +355,36 @@ class StorageTests(unittest.TestCase):
         self.action(page, "resume", "復元しました")
         self.assertTrue(page.is_disabled("#undoOutlines"))
         self.assertEqual(page.evaluate(read), [500, 600])
+
+    def test_rule_priority_and_saved_outline_counts(self):
+        page = self.context.new_page()
+        page.set_default_timeout(5000)
+        page.route("**/api/glyphs/saved/outlines?*", lambda route: route.fulfill(
+            json={"metrics": {"units_per_em": 1000, "cap_height": 680},
+                  "glyphs": {"0041": {"width": 600, "contours": []}}}
+        ))
+        page.goto(self.url + "?project=41&mode=mix")
+        page.wait_for_function("savedShapes.has('A')")
+        page.fill("#copy", "AB1")
+        for font in ("Mono", "Serif"):
+            page.click("#addRule")
+            page.locator('#rules [aria-label="書体"]').last.select_option(font)
+            page.locator("#rules input[type=range]").last.press("End")
+        page.locator('#rules [aria-label="対象"]').last.select_option("latin")
+        counts = page.locator(".rule-count")
+        self.assertIn("選択 3/3 字 ・ 最終適用 1 字", counts.first.inner_text())
+        self.assertIn("最終適用 1 字", counts.last.inner_text())
+        self.assertIn("別書体 2 字 ・ 保存字形 1 字", page.inner_text("#count"))
+        page.get_by_role("button", name="ルール2を上へ").click()
+        self.assertIn("最終適用 0 字", counts.first.inner_text())
+        self.assertIn("最終適用 2 字", counts.last.inner_text())
+        self.assertIn("B → Mono（ルール 2）", page.text_content("#mapping"))
+        page.click("#undo")
+        self.assertIn("B → Serif（ルール 2）", page.text_content("#mapping"))
+        page.click("#redo")
+        self.action(page, "persist", "保存しました")
+        page.reload()
+        page.wait_for_function("loadedRevision === 1")
+        self.assertIn("最終適用 2 字", counts.last.inner_text())
+        page.uncheck("#outlines")
+        self.assertIn("最終適用 3 字", counts.last.inner_text())
