@@ -252,6 +252,8 @@ function ui() {
     select(box, groups, r, "group", "対象");
     if (r.group === "custom") field(box, "対象文字", r, "chars", "text");
     select(box, choices, r, "font", "書体");
+    if (linked)
+      field(box, "保存字形よりこの書体を優先", r, "preferFont", "checkbox");
     field(box, "開始位置", r, "start", "number", 1, 80, 1);
     field(box, "終了位置（0 は末尾）", r, "end", "number", 0, 80, 0);
     field(box, "%", r, "rate", "range", 0, 100);
@@ -457,6 +459,7 @@ function validate(d) {
         known(groups, r.group) &&
         str(r.font) &&
         str(r.chars) &&
+        (r.preferFont === undefined || typeof r.preferFont === "boolean") &&
         (r.start === undefined || num(r.start, 1, 80)) &&
         (r.end === undefined || num(r.end, 0, 80)) &&
         num(r.rate, 0, 100),

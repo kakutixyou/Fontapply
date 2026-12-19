@@ -66,7 +66,7 @@ function showAssignments({ chars, totals }) {
   $("mapping").textContent = chars
     .map((c) => {
       const label = c.char === " " ? "空白" : c.char;
-      if (shapeFor(doc, c.char)) {
+      if (shapeFor(doc, c.char, c.ruleIndex)) {
         outlines++;
         return label + " → 保存字形";
       }

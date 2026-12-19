@@ -256,7 +256,7 @@ function render(ctx, doc, t) {
   let width = 0;
   for (const c of chars) {
     ctx.font = font(c, 240);
-    c.shape = shapeFor(doc, c.char);
+    c.shape = shapeFor(doc, c.char, c.ruleIndex);
     c.width = c.shape
       ? (240 * c.shape.width) / c.shape.em
       : ctx.measureText(c.char).width;
@@ -305,7 +305,10 @@ function render(ctx, doc, t) {
 // Only project overrides replace system font glyphs. Coordinates are absolute,
 // y-up and in design units. Both editor and generator point formats are stored.
 const savedShapes = new Map();
-function shapeFor(doc, char) {
+function shapeFor(doc, char, ruleIndex) {
+  // Only the winning rule may bypass a project outline at this position.
+  if (ruleIndex !== undefined && doc.rules[ruleIndex].preferFont)
+    return undefined;
   return doc.useOutlines ? savedShapes.get(char) : undefined;
 }
 function outlinePath(g) {
