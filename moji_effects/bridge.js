@@ -81,7 +81,7 @@ function installOutlines(data, restored) {
       : "Fontapply から " + next.size + " 字を取得しました。",
   );
 }
-async function reloadGlyphs() {
+async function reloadGlyphs(preferSaved = false) {
   $("reloadGlyphs").disabled = true;
   const generation = outlineGeneration;
   try {
@@ -93,6 +93,10 @@ async function reloadGlyphs() {
     const data = await res.json();
     if (generation !== outlineGeneration) return;
     installOutlines(data, false);
+    if (preferSaved && !doc.useOutlines) {
+      doc.useOutlines = true;
+      return commit(false);
+    }
     draw();
   } catch {
     if (generation !== outlineGeneration) return;
@@ -103,7 +107,7 @@ async function reloadGlyphs() {
     $("reloadGlyphs").disabled = false;
   }
 }
-$("reloadGlyphs").onclick = reloadGlyphs;
+$("reloadGlyphs").onclick = () => reloadGlyphs();
 // One transactional snapshot per origin and project. Fonts never leave this device.
 // A new tab has not read any saved document yet. Legacy documents have revision 0.
 let loadedRevision = null;
@@ -248,7 +252,8 @@ mode();
 async function openProject() {
   $("reloadGlyphs").disabled = true;
   if (mixing) await restoreWorkspace(true);
-  if (!outlineData) await reloadGlyphs();
+  const latest = params.get("outlines") === "latest";
+  if (!outlineData || latest) await reloadGlyphs(latest);
   else $("reloadGlyphs").disabled = false;
 }
 if (linked) openProject();

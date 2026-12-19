@@ -187,3 +187,28 @@ class StorageTests(unittest.TestCase):
         self.action(page, "resume", "復元しました")
         self.assertFalse(page.evaluate("playing"))
         self.assertEqual(page.input_value("#time"), "0")
+
+    def test_latest_handoff_preserves_mix_and_original_snapshot(self):
+        page = self.context.new_page()
+        page.set_default_timeout(5000)
+        width = 500
+        page.route("**/api/glyphs/saved/outlines?*", lambda route: route.fulfill(
+            json={"metrics": {"units_per_em": 1000, "cap_height": 680},
+                  "glyphs": {"0041": {"width": width, "contours": []}}}
+        ))
+        url = self.url + "?project=13&mode=mix"
+        page.goto(url)
+        page.wait_for_function("savedShapes.has('A')")
+        page.click("#noto")
+        page.fill("#copy", "ABC 作品")
+        page.click("#addRule")
+        self.action(page, "persist", "保存しました")
+        width = 830
+        page.goto(url + "&outlines=latest")
+        page.wait_for_function("savedShapes.get('A')?.width === 830")
+        self.assertTrue(page.is_checked("#outlines"))
+        self.assertEqual(page.input_value("#copy"), "ABC 作品")
+        self.assertEqual(page.evaluate("doc.rules.length"), 1)
+        page.goto(url)
+        page.wait_for_function("savedShapes.get('A')?.width === 500")
+        self.assertFalse(page.is_checked("#outlines"))

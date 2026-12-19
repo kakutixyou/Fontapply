@@ -1,6 +1,7 @@
 // webforge-ai-desktop/frontend/src/pages/FontStudio.tsx
 
 import React, { useEffect } from 'react';
+import { MojiHandoff } from './MojiHandoff';
 import { useParams } from 'react-router-dom';
 import { CharacterGrid } from '@/components/font/CharacterGrid';
 import { GlyphEditor } from '@/components/font/GlyphEditor';
@@ -37,6 +38,7 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
   // 本物の fontStore.ts からデータを引っ張ってくる
   const {
     currentGlyph,
+    isDirty,
     fontMetrics,
     movePoint,
     moveHandle,
@@ -101,14 +103,11 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
 
   return (
     <div className="wf-fontstudio">
-      <a
-        style={{ padding: '8px 16px', background: '#5034ad', color: '#fff' }}
-        target="_blank"
-        rel="noopener noreferrer"
-        href={`${(import.meta.env.VITE_FONT_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')}/moji/?project=${projectId ?? 0}&mode=mix&text=${encodeURIComponent(selectedChar || 'A')}`}
-      >
-        混植を編集 → Moji Studio（保存済みの字形を使用）
-      </a>
+      <MojiHandoff
+        projectId={projectId}
+        character={selectedProjectId === projectId ? selectedChar : null}
+        isDirty={isDirty}
+      />
       <div className="wf-fontstudio__canvas-area">
 
         {/* ── ローディング ── */}
