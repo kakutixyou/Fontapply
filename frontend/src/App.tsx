@@ -89,12 +89,12 @@ const MainLayout: React.FC<{
           display: 'flex', 
           flexDirection: 'column', 
           height: '100%', 
-          width: '380px', 
+          width: '100%', 
           backgroundColor: '#121212', 
           borderLeft: '1px solid rgba(255,255,255,0.05)' 
         }}>
           {/* 上半分：パイプラインパネル */}
-          <div style={{ flexShrink: 0 }}>
+          <div style={{ flexShrink: 0, maxHeight: '50%', overflowY: 'auto' }}>
             <AIPipelinePanel 
               payload={makeMockPayload()} 
               onToggle={(key, val) => console.log(`Toggle ${key}: ${val}`)}

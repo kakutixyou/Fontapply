@@ -131,7 +131,7 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
               <button
                 className="wf-fontstudio__error-retry"
                 onClick={() => selectedUnicode &&
-                  selectGlyph(selectedUnicode, String.fromCodePoint(parseInt(selectedUnicode, 16)))
+                  selectGlyph(selectedUnicode, String.fromCodePoint(parseInt(selectedUnicode, 16)), projectId)
                 }
               >
                 Retry
@@ -140,7 +140,7 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
               <button
                 className="wf-fontstudio__error-retry"
                 style={{ backgroundColor: '#c09b4e', color: '#1a1a1a' }}
-                onClick={() => selectGlyph('0041', 'A')}
+                onClick={() => selectGlyph('0041', 'A', projectId)}
               >
                 Go back to 'A'
               </button>
@@ -178,7 +178,7 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
               // ✨ MOCK_META を SAFE_MOCK_META に変更
               glyphMeta={glyphMetaCache.size > 0 ? glyphMetaCache : SAFE_MOCK_META}
               selectedUnicode={selectedUnicode}
-              onSelect={selectGlyph}
+              onSelect={(unicode, char) => selectGlyph(unicode, char, projectId)}
             />
           </div>
         )}

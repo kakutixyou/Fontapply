@@ -26,6 +26,25 @@ def verify(origin):
         project = page.request.post(origin + "/projects", data={"name": "Test"}).json()["id"]
         page.goto(f"{origin}/#/projects/{project}")
         anchor = page.locator('circle[aria-label^="Anchor"]').first
+        anchor.wait_for()
+        requests = []
+        page.on("request", lambda req: requests.append(req.url)
+                if "/api/glyphs/" in req.url else None)
+        # The retry and fallback buttons must never fetch a shared glyph.
+        page.route("**/api/glyphs/0042*", lambda route: route.fulfill(status=503), times=1)
+        page.locator('button[data-unicode="0042"]').first.click()
+        page.get_by_role("button", name="Retry").click()
+        anchor.wait_for()
+        page.route("**/api/glyphs/0043*", lambda route: route.fulfill(status=503), times=1)
+        page.locator('button[data-unicode="0043"]').first.click()
+        page.get_by_role("button", name="Go back to 'A'").click()
+        anchor.wait_for()
+        for code in ("0042", "0041"):
+            with page.expect_response(lambda res: f"/api/glyphs/{code}" in res.url):
+                page.locator(f'button[data-unicode="{code}"]').first.click()
+            page.locator(f'button[data-unicode="{code}"][aria-pressed="true"]').first.wait_for()
+            anchor.wait_for()
+        assert requests and all(f"?project_id={project}" in url for url in requests), requests
         box = anchor.bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         page.mouse.move(x, y)
@@ -40,6 +59,8 @@ def verify(origin):
         tab = popup.value
         tab.wait_for_function("savedShapes.has('A')")
         assert f"project={project}&" in tab.url
+        shared = page.request.get(origin + "/api/glyphs/saved/outlines").json()
+        assert shared["glyphs"] == {}
         tab.fill("#copy", "ABC東京")
         tab.click("#addRule")
         tab.click("#switchMode")
