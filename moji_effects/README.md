@@ -33,3 +33,9 @@ python -m http.server 8700 --bind 127.0.0.1 --directory moji_effects
 - engine.js は書記素の分割、混植、配置、Canvas 2D 描画を担当します。studio.js は操作、履歴、JSON v1 の検証と入出力を担当します。bridge.js はプロジェクト連携と端末保存を担当します。単体起動では保存字形の参照を行いません。
 - 一行80 UTF-16 単位、16ルール、32層まで。書記素単位の描画により字間カーニングや連続した文字の合字は再現できません。出力は1600×900の静止画です。
 - Node.js 20以上で `node moji_effects/test.cjs` を実行できます。
+
+### 複数タブでの保存
+
+端末に未読のデータがある場合や、別タブで保存した後に古いタブから保存した場合は上書きを止めます。作業中の内容は画面に残ります。別案を残す場合は先に JSON を保存し、追加書体の元ファイルも保管してください。「端末から復元」で最新の内容を確認した後に、編集や保存を続けられます。旧形式の端末データも復元後に保存できます。
+
+ブラウザーテストには Playwright と Chromium を使います。リポジトリのルートで `python -m pip install playwright`、必要に応じて `python -m playwright install chromium`、続いて `python -m unittest discover -s tests -p test_moji_storage.py` を実行します。

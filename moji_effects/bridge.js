@@ -76,7 +76,10 @@ async function reloadGlyphs() {
 }
 $("reloadGlyphs").onclick = reloadGlyphs;
 // One transactional snapshot per origin and project. Fonts never leave this device.
-async function workspace(data) {
+// A new tab has not read any saved document yet. Legacy documents have revision 0.
+let loadedRevision = null;
+class SaveConflict extends Error {}
+async function workspace(data, expected = loadedRevision) {
   const db = await new Promise((resolve, reject) => {
     const req = indexedDB.open("fontapply-moji", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("projects");
@@ -87,15 +90,33 @@ async function workspace(data) {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction("projects", data ? "readwrite" : "readonly");
       const store = tx.objectStore("projects");
-      const req = data ? store.put(data, slot) : store.get(slot);
-      tx.oncomplete = () => resolve(req.result);
+      // Check and write inside the same transaction, including across tabs.
+      const req = store.get(slot);
+      let conflict = false;
+      req.onsuccess = () => {
+        if (!data) return;
+        const current = req.result ? (req.result.revision ?? 0) : null;
+        if (current !== expected) {
+          conflict = true;
+          return;
+        }
+        store.put({ ...data, revision: (current ?? 0) + 1 }, slot);
+      };
+      tx.oncomplete = () => {
+        if (conflict) return reject(new SaveConflict());
+        resolve(data ? (expected ?? 0) + 1 : req.result);
+      };
       tx.onabort = () => reject(tx.error);
     });
   } finally {
     db.close();
   }
 }
+function storageBusy(busy) {
+  $("persist").disabled = $("resume").disabled = busy;
+}
 $("persist").onclick = async () => {
+  storageBusy(true);
   try {
     const used = new Set([doc.base, ...doc.rules.map((r) => r.font)]);
     const files = [...used]
@@ -105,28 +126,42 @@ $("persist").onclick = async () => {
         if (!pair) throw Error();
         return pair[1];
       });
-    await workspace({ doc: structuredClone(doc), files });
+    loadedRevision = await workspace({ doc: structuredClone(doc), files });
     notice(
       "この端末のプロジェクトに保存しました。使用中の追加書体も含みます。",
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof SaveConflict) {
+      return notice(
+        "未読の保存データがあります。上書きしませんでした。現在の編集を JSON で保存してから「端末から復元」で最新版を確認してください。",
+      );
+    }
     notice(
       "保存できませんでした。追加書体と端末の空き容量を確認してください。",
     );
+  } finally {
+    storageBusy(false);
   }
 };
 $("resume").onclick = async () => {
+  storageBusy(true);
+  const before = snapshot();
   try {
     const data = await workspace();
     if (!data) return notice("この端末に保存データがありません。");
     if (!validate(data.doc)) throw Error();
     for (const f of data.files) await addFont(f);
+    if (snapshot() !== before)
+      return notice("復元中に編集がありました。現在の編集を維持しました。");
     doc = data.doc;
+    loadedRevision = data.revision ?? 0;
     index = 0;
     commit();
     notice("混植と演出を復元しました。");
   } catch {
     notice("復元できませんでした。保存データと書体を確認してください。");
+  } finally {
+    storageBusy(false);
   }
 };
 if (linked) {
