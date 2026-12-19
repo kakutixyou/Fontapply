@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Fontapply • Moji Studio</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f4ef;
+      color: #222629;
+      font:
+        14px system-ui,
+        sans-serif;
+      accent-color: #6645db;
+    }
+    header,
+    section,
+    aside {
+      padding: 20px;
+    }
+    header,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header {
+      background: #202129;
+      color: white;
+    }
+    header b {
+      font-size: 20px;
+      letter-spacing: -0.7px;
+      margin-right: auto;
+    }
+    em {
+      color: #c8baff;
+      font-style: normal;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 245px minmax(0, 1fr) 300px;
+    }
+    aside {
+      background: white;
+      min-height: 90vh;
+    }
+    button,
+    select,
+    input,
+    .file {
+      border: 1px solid #d9d9dd;
+      padding: 8px;
+      border-radius: 7px;
+      background: white;
+      font: inherit;
+      color: #2c2b33;
+      max-width: 100%;
+      min-width: 0;
+    }
+    button,
+    .file,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    .file:hover {
+      background: #eae4ff;
+    }
+    button.primary {
+      background: #6841db;
+      color: white;
+      border-color: transparent;
+    }
+    input[type="color"] {
+      padding: 2px;
+      height: 34px;
+      width: 42px;
+    }
+    input[type="range"] {
+      padding: 0;
+      flex: 1;
+      width: 90px;
+    }
+    input[type="number"] {
+      width: 64px;
+    }
+    h2 {
+      font-size: 15px;
+      margin: 19px 0 10px;
+    }
+    h2:first-child {
+      margin-top: 0;
+    }
+    label {
+      display: block;
+      margin: 10px 0;
+    }
+    select,
+    input[type="text"] {
+      width: 100%;
+    }
+    .row select,
+    .row input[type="text"] {
+      flex: 1;
+    }
+    small,
+    p,
+    output {
+      color: #636373;
+      line-height: 1.6;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      margin: 16px 0;
+      background: repeating-conic-gradient(#e1e1e1 0 25%, white 0 50%) 0/24px
+        24px;
+    }
+    article {
+      padding: 16px;
+      background: white;
+      border-radius: 12px;
+      margin-top: 18px;
+    }
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin: 10px 0;
+    }
+    .stack button {
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    .active {
+      background: #efeaff;
+      border-color: #704ade;
+      color: #4e28bc;
+    }
+    #copy {
+      font-size: 20px;
+      padding: 12px;
+    }
+    #help {
+      background: #ede8ff;
+      color: #423278;
+      padding: 14px;
+      border-radius: 10px;
+      line-height: 1.8;
+    }
+    #bar {
+      height: 14px;
+      border-radius: 8px;
+      margin: 10px 0;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #eee;
+      margin: 18px 0;
+    }
+    button:disabled {
+      opacity: 0.45;
+    }
+    #status {
+      color: #fbd188;
+    }
+    @media (max-width: 990px) {
+      main {
+        display: flex;
+        flex-direction: column;
+      }
+      section {
+        order: -1;
+      }
+      aside {
+        min-height: auto;
+      }
+    }
+  </style>
+  <header>
+    <b>✳ Fontapply <em>/ Moji Studio</em></b
+    ><span id="status" role="status"></span><button id="undo">元に戻す</button
+    ><button id="redo">やり直す</button
+    ><label class="file"
+      >開く<input hidden type="file" id="open" accept=".json" /></label
+    ><button id="save">保存 JSON</button
+    ><button class="primary" id="png">PNG 出力</button>
+  </header>
+  <main>
+    <aside>
+      <h2>01　書体</h2>
+      <label>ベース<select id="base"></select></label
+      ><button id="noto">全字を Noto Sans JP に</button>
+      <label class="file"
+        >＋ 手元のフォントを追加<input
+          type="file"
+          hidden
+          id="font"
+          accept=".ttf,.otf,.woff,.woff2" /></label
+      ><small id="missing"></small>
+      <hr />
+      <h2>02　混植ルール</h2>
+      <small>下のルールを優先。割合は対象のうち切り替える文字数です。</small>
+      <div id="rules"></div>
+      <button id="addRule">＋ ルール</button>
+      <p id="count"></p>
+    </aside>
+    <section>
+      <h2>テキスト</h2>
+      <input type="text" id="copy" maxlength="80" aria-label="テキスト" />
+      <canvas
+        width="1600"
+        height="900"
+        id="stage"
+        aria-label="プレビュー"
+      ></canvas>
+      <div class="row">
+        <button id="play">▶ 再生</button
+        ><input
+          type="range"
+          aria-label="再生位置"
+          id="time"
+          min="0"
+          max="1000"
+          value="680"
+        /><input type="color" id="bg" aria-label="背景色" /><label
+          ><input type="checkbox" id="clearBg" />背景透過</label
+        >
+      </div>
+      <article>
+        <h2>混植と演出のレシピ</h2>
+        <div class="row" id="recipes"></div>
+        <p id="description"></p>
+        <small>レシピで書体・背景・層を入れ替えます。元に戻せます。</small>
+      </article>
+      <article>
+        <h2>ジオメトリノード入門</h2>
+        <div id="nodes" class="row"></div>
+        <p id="help" aria-live="polite"></p>
+        <small
+          >ノードは形や配置を処理する小さな部品です。左から順に処理し、各層の結果を重ねます。ボタンで解説を切り替えます。</small
+        >
+      </article>
+    </section>
+    <aside>
+      <h2>03　レイヤー　<small>上が手前</small></h2>
+      <div class="row">
+        <select id="kind" aria-label="追加する効果"></select
+        ><button id="add">＋ 追加</button>
+      </div>
+      <div id="stack" class="stack"></div>
+      <div class="row">
+        <button id="up">↑</button><button id="down">↓</button
+        ><button id="clone">複製</button><button id="remove">削除</button>
+      </div>
+      <hr />
+      <div id="settings"></div>
+    </aside>
+  </main>
+  <script src="engine.js"></script>
+  <script src="studio.js"></script>
+</html>

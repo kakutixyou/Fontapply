@@ -1,0 +1,281 @@
+"use strict";
+const types = {
+  fill: "塗り",
+  edge: "縁取り",
+  shadow: "影",
+  star: "星",
+  letters: "文字の粒",
+  dot: "ドット",
+  reveal: "文字の出現",
+};
+const groups = {
+  all: "全字",
+  latin: "英字",
+  number: "数字",
+  kana: "ひらがな",
+  kata: "カタカナ",
+  han: "漢字",
+  custom: "指定した文字",
+};
+const patterns = {
+  all: /\S/u,
+  latin: /\p{Script=Latin}/u,
+  number: /\p{Nd}/u,
+  kana: /\p{Script=Hiragana}/u,
+  kata: /\p{Script=Katakana}/u,
+  han: /\p{Script=Han}/u,
+};
+const fonts = {
+  "Noto Sans JP": '"Noto Sans JP","Noto Sans CJK JP",sans-serif',
+  明朝: '"Noto Serif JP","Noto Serif CJK JP","Yu Mincho",serif',
+  ゴシック: "sans-serif",
+  Serif: "serif",
+  Mono: "monospace",
+  Arial: "Arial,sans-serif",
+};
+const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
+function splitText(text) {
+  return Array.from(segmenter.segment(text), (s) => s.segment);
+}
+function random(i) {
+  const v = Math.sin(i * 317.147 + 5) * 42317;
+  return v - Math.floor(v);
+}
+function compose(doc) {
+  const chars = splitText(doc.text).map((char, i) => ({
+    char,
+    i,
+    font: doc.base,
+  }));
+  const totals = doc.rules.map((r) => {
+    const targets = chars.filter(({ char }) =>
+      r.group === "custom"
+        ? r.chars.includes(char)
+        : patterns[r.group].test(char),
+    );
+    const n = Math.round((targets.length * r.rate) / 100);
+    targets
+      .sort((a, b) => random(a.i) - random(b.i))
+      .slice(0, n)
+      .forEach((c) => (c.font = r.font));
+    return n + "/" + targets.length;
+  });
+  return { chars, totals };
+}
+function layer(type, color = "#ffffff", end = color) {
+  return {
+    type,
+    name: types[type],
+    visible: true,
+    start: 1,
+    end: 0,
+    x: 0,
+    y: type === "shadow" ? 18 : 0,
+    opacity: 100,
+    size: type === "edge" ? 22 : type === "dot" ? 24 : 14,
+    density: 50,
+    seed: 3,
+    symbol: "ABC",
+    mode: color === end ? "solid" : "linear",
+    angle: 90,
+    stops: [
+      { at: 0, color },
+      { at: 100, color: end },
+    ],
+  };
+}
+const recipes = {
+  料理: [
+    "明朝",
+    "Serif",
+    "#43251a",
+    "#fff9bf",
+    "#ffad57",
+    "#a5381c",
+    "letters",
+    "＋✳",
+    "温かい明朝と欧文セリフ。英字と数字を切り替えます。",
+  ],
+  クリスマス: [
+    "明朝",
+    "Serif",
+    "#073d38",
+    "#fffde0",
+    "#ffcb60",
+    "#a02235",
+    "star",
+    "★",
+    "明朝と欧文セリフに金色の星を散らします。",
+  ],
+  ハロウィン: [
+    "ゴシック",
+    "Serif",
+    "#251337",
+    "#ffde61",
+    "#ff7429",
+    "#7235b4",
+    "letters",
+    "!?",
+    "太いゴシックと欧文セリフを紫の縁でまとめます。",
+  ],
+  デジタル: [
+    "Noto Sans JP",
+    "Mono",
+    "#101937",
+    "#e1ffff",
+    "#35e9ff",
+    "#3949bd",
+    "dot",
+    "01",
+    "日本語ゴシックと等幅英数字に四角い粒を重ねます。",
+  ],
+  星のゲーム: [
+    "Noto Sans JP",
+    "Arial",
+    "#25194e",
+    "#fffcc0",
+    "#ffab37",
+    "#7944de",
+    "star",
+    "★",
+    "ゴシックと Arial の英数字。再生で星がきらめきます。",
+  ],
+};
+function preset(key, text = "星あつめ +100") {
+  const [base, font, bg, a, b, edge, effect, symbol] = recipes[key];
+  const fx = layer(effect, b);
+  fx.symbol = symbol;
+  fx.opacity = effect === "dot" ? 38 : 85;
+  return {
+    version: 1,
+    key,
+    text,
+    base,
+    bg,
+    transparent: false,
+    rules: ["latin", "number"].map((group) => ({
+      group,
+      font,
+      rate: 100,
+      chars: "",
+    })),
+    layers: [
+      layer("shadow", "#0b0929"),
+      layer("edge", edge),
+      layer("fill", a, b),
+      fx,
+    ],
+  };
+}
+function paint(ctx, l, left, right) {
+  const stops = l.stops.slice().sort((a, b) => a.at - b.at);
+  if (l.mode === "solid") return l.stops[0].color;
+  const x = (left + right) / 2,
+    w = Math.max(1, (right - left) / 2),
+    r = (l.angle * Math.PI) / 180;
+  const d = Math.abs(Math.cos(r)) * w + Math.abs(Math.sin(r)) * 110;
+  const dx = Math.cos(r) * d,
+    dy = Math.sin(r) * d;
+  const g =
+    l.mode === "radial"
+      ? ctx.createRadialGradient(x, 450, 0, x, 450, Math.max(w, 130))
+      : ctx.createLinearGradient(x - dx, 450 - dy, x + dx, 450 + dy);
+  stops.forEach((s) => g.addColorStop(s.at / 100, s.color));
+  return g;
+}
+function particles(ctx, l, left, right, t) {
+  const symbols = splitText(l.symbol || "★");
+  const step = l.size + 4;
+  if (l.type === "dot") {
+    for (let x = left; x < right; x += step)
+      for (let y = 300; y < 600; y += step) {
+        const k = x * 15 + y + l.seed;
+        if (random(k) * 100 < l.density) {
+          const w =
+            l.size * (0.7 + 0.29 * Math.sin(6.283 * t + random(k + 1) * 6));
+          ctx.fillRect(x, y, w, w);
+        }
+      }
+    return;
+  }
+  ctx.font = "bold " + l.size * 2 + "px sans-serif";
+  ctx.textAlign = "center";
+  for (let i = 0; i < l.density; i++) {
+    const k = i * 13 + l.seed;
+    const x = left + random(k) * (right - left),
+      y = 450 + (random(k + 1) - 0.5) * 690;
+    const phase = (t + random(k + 2)) % 1;
+    ctx.save();
+    ctx.translate(x, y - 40 * phase);
+    ctx.scale(Math.sin(phase * Math.PI), Math.sin(phase * Math.PI));
+    if (l.type === "letters") ctx.fillText(symbols[i % symbols.length], 0, 0);
+    else {
+      ctx.beginPath();
+      for (let j = 0; j < 10; j++) {
+        const a = (j * Math.PI) / 5 - Math.PI / 2 + phase * 1.256,
+          r = l.size * (j % 2 ? 0.43 : 1.2);
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+function render(ctx, doc, t) {
+  ctx.clearRect(0, 0, 1600, 900);
+  if (!doc.transparent) {
+    ctx.fillStyle = doc.bg;
+    ctx.fillRect(0, 0, 1600, 900);
+  }
+  const { chars } = compose(doc);
+  const font = (c, size) =>
+    "900 " +
+    size +
+    "px " +
+    (Object.hasOwn(fonts, c.font) ? fonts[c.font] : fonts["Noto Sans JP"]);
+  let width = 0;
+  for (const c of chars) {
+    ctx.font = font(c, 240);
+    c.width = ctx.measureText(c.char).width;
+    width += c.width;
+  }
+  const scale = Math.min(1, 1360 / Math.max(1, width));
+  let x = 800 - (width * scale) / 2;
+  for (const c of chars) {
+    c.x = x;
+    x += c.width * scale;
+    c.right = x;
+  }
+  for (const l of doc.layers) {
+    const run = chars.slice(l.start - 1, l.end || undefined);
+    if (!l.visible || !run.length) continue;
+    ctx.save();
+    ctx.translate(l.x, l.y);
+    ctx.globalAlpha = l.opacity / 100;
+    ctx.lineJoin = "round";
+    ctx.textBaseline = "middle";
+    const left = run[0].x,
+      right = run.at(-1).right;
+    ctx.fillStyle = ctx.strokeStyle = paint(ctx, l, left, right);
+    if (["star", "letters", "dot"].includes(l.type))
+      particles(ctx, l, left, right, t);
+    else {
+      ctx.lineWidth = l.size * scale;
+      if (l.type === "shadow") ctx.filter = "blur(" + l.size + "px)";
+      run.forEach((c, i) => {
+        ctx.font = font(c, 240 * scale);
+        if (l.type === "edge") ctx.strokeText(c.char, c.x, 450);
+        else {
+          const p =
+            l.type === "reveal"
+              ? Math.min(1, Math.max(0, t * (run.length + 1) - i))
+              : 1;
+          ctx.globalAlpha = (p * l.opacity) / 100;
+          ctx.fillText(c.char, c.x, 450 + 80 * (1 - p));
+        }
+      });
+    }
+    ctx.restore();
+  }
+}

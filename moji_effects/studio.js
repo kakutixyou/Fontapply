@@ -1,0 +1,447 @@
+"use strict";
+const $ = (id) => document.getElementById(id),
+  ctx = $("stage").getContext("2d");
+let doc = preset("星のゲーム"),
+  index = 2,
+  playing = false,
+  last = 0,
+  historyBack = [],
+  future = [];
+const snapshot = () => JSON.stringify(doc);
+let saved = snapshot();
+function commit(refresh = true) {
+  const next = snapshot();
+  if (next !== saved) {
+    historyBack.push(saved);
+    if (historyBack.length > 60) historyBack.shift();
+    future = [];
+    saved = next;
+  }
+  if (refresh) ui();
+  else draw();
+  $("undo").disabled = !historyBack.length;
+  $("redo").disabled = !future.length;
+}
+function restore(from, to) {
+  if (!from.length) return;
+  to.push(saved);
+  saved = from.pop();
+  doc = JSON.parse(saved);
+  commit();
+}
+$("undo").onclick = () => restore(historyBack, future);
+$("redo").onclick = () => restore(future, historyBack);
+function draw() {
+  const current = doc.layers[index];
+  if ($("part"))
+    $("part").textContent =
+      splitText(doc.text)
+        .slice(current.start - 1, current.end || undefined)
+        .join("") || "範囲に文字がありません";
+  if ($("stack").children.length)
+    $("stack").children[doc.layers.length - 1 - index].textContent =
+      (current.visible ? "● " : "○ ") +
+      current.name +
+      "　" +
+      current.start +
+      "–" +
+      (current.end || "末");
+  render(ctx, doc, +$("time").value / 1000);
+  const { chars, totals } = compose(doc);
+  $("count").textContent =
+    "各ルール " +
+    totals.join(" ・ ") +
+    "　変更後 " +
+    chars.filter((c) => c.font !== doc.base).length +
+    " / " +
+    chars.length +
+    " 字が別書体";
+}
+function el(parent, tag, text = "") {
+  let node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function button(parent, text, action) {
+  const b = el(parent, "button", text);
+  b.onclick = action;
+  return b;
+}
+function row(parent, title = "") {
+  const r = el(parent, "div", title);
+  r.className = "row";
+  return r;
+}
+function options(node, map, value) {
+  node.replaceChildren();
+  for (const [key, title] of Object.entries(map))
+    node.add(new Option(title, key));
+  node.value = value;
+}
+function select(parent, map, obj, key, title) {
+  const node = el(parent, "select");
+  node.setAttribute("aria-label", title);
+  options(node, map, obj[key]);
+  node.onchange = () => {
+    obj[key] = node.value;
+    commit();
+  };
+}
+function field(parent, title, obj, key, type, min, max) {
+  const r = row(parent, title),
+    node = el(r, "input");
+  node.type = type;
+  node.setAttribute("aria-label", title);
+  if (min !== undefined) {
+    node.min = min;
+    node.max = max;
+  }
+  if (type === "text") node.maxLength = 80;
+  if (type === "checkbox") node.checked = obj[key];
+  else node.value = obj[key];
+  const out = type === "range" ? el(r, "output", obj[key]) : null;
+  node.oninput = () => {
+    if (!node.validity.valid || (type === "number" && !node.value)) return;
+    obj[key] =
+      type === "checkbox"
+        ? node.checked
+        : min === undefined
+          ? node.value
+          : +node.value;
+    if (out) out.textContent = obj[key];
+    draw();
+    gradientBar();
+  };
+  node.onchange = () => commit(false);
+  node.onblur = () => {
+    if (type === "number") node.value = obj[key];
+  };
+}
+function gradientBar() {
+  const l = doc.layers[index];
+  if ($("bar"))
+    $("bar").style.background =
+      l.mode === "solid"
+        ? l.stops[0].color
+        : "linear-gradient(to right," +
+          l.stops
+            .slice()
+            .sort((a, b) => a.at - b.at)
+            .map((s) => s.color + " " + s.at + "%")
+            .join(",") +
+          ")";
+}
+function guide(l) {
+  const notes = {
+    入力: "入力文字列を一字ずつ分けて、位置と通し番号を付けます。濁点などの結合文字はまとめます。",
+    選択: "層の開始・終了で加工する文字を選びます。例えば 2〜4 にすると、長い文字列の中の3字だけを処理します。",
+    [types[l.type]]: {
+      star: "文字幅の範囲に点を散らして星を配置します。密度で数、シードで位置が変わります。",
+      letters:
+        "散らした点に指定文字を順番に配置します。再生すると浮き上がります。",
+      dot: "文字の前後に四角い格子を作り、密度でマスを間引きます。",
+      edge: "輪郭の中心に沿って線を引きます。塗りの下に置くと外側だけ見えます。",
+      shadow: "文字の複製をぼかし、X・Y でずらします。塗りの下に置きます。",
+      fill: "文字の内側を色で満たします。縁や影の前に置いてください。",
+      reveal:
+        "位置番号を時間差に変換し、一文字ずつ上に移動させます。元の塗りを隠して再生してみましょう。",
+    }[l.type],
+    着色: "形を作った後に色を割り当てます。線形では角度を、放射では中心から外への色の変化を指定します。",
+    合成: "背面から順に層を重ねます。上の層ほど手前に見えます。透明度と順序を変えて比べてください。",
+  };
+  $("nodes").replaceChildren();
+  for (const key in notes) {
+    const b = button($("nodes"), key, () => {
+      for (const x of $("nodes").children) x.className = "";
+      b.className = "active";
+      $("help").textContent = notes[key];
+    });
+    if (key === types[l.type]) b.click();
+  }
+}
+function settings(l) {
+  const p = $("settings");
+  p.replaceChildren();
+  field(p, "表示", l, "visible", "checkbox");
+  field(p, "層名", l, "name", "text");
+  el(p, "h2", "文字の範囲");
+  field(p, "開始", l, "start", "number", 1, 80);
+  field(p, "終了（0 は末尾）", l, "end", "number", 0, 80);
+  const part = splitText(doc.text)
+    .slice(l.start - 1, l.end || undefined)
+    .join("");
+  el(p, "small", part || "範囲に文字がありません").id = "part";
+  for (const key of ["x", "y"])
+    field(p, key.toUpperCase(), l, key, "range", -400, 400);
+  field(p, "不透明度", l, "opacity", "range", 0, 100);
+  if (!["fill", "reveal"].includes(l.type))
+    field(
+      p,
+      l.type === "shadow" ? "ぼかし" : "サイズ",
+      l,
+      "size",
+      "range",
+      1,
+      100,
+    );
+  if (["letters", "star", "dot"].includes(l.type)) {
+    field(p, "密度", l, "density", "range", 0, 100);
+    field(p, "シード", l, "seed", "number", 0, 9999);
+    if (l.type === "letters") field(p, "粒の文字", l, "symbol", "text");
+  }
+  el(p, "h2", "着色");
+  select(
+    p,
+    {
+      solid: "単色",
+      linear: "線形グラデーション",
+      radial: "放射グラデーション",
+    },
+    l,
+    "mode",
+    "着色",
+  );
+  if (l.mode === "linear") field(p, "角度", l, "angle", "range", 0, 360);
+  el(p, "div").id = "bar";
+  gradientBar();
+  l.stops.forEach((s, i) => {
+    if (i && l.mode === "solid") return;
+    const r = row(p);
+    field(r, "色" + (i + 1), s, "color", "color");
+    if (l.mode !== "solid") {
+      field(r, "位置 %", s, "at", "number", 0, 100);
+      if (l.stops.length > 2)
+        button(r, "×", () => {
+          l.stops.splice(i, 1);
+          commit();
+        });
+    }
+  });
+  if (l.mode !== "solid" && l.stops.length < 12)
+    button(p, "＋ 分岐点", () => {
+      l.stops.push({ color: "#ffffff", at: 50 });
+      commit();
+    });
+  guide(l);
+}
+function ui() {
+  index = Math.min(index, doc.layers.length - 1);
+  $("copy").value = doc.text;
+  $("bg").value = doc.bg;
+  $("clearBg").checked = doc.transparent;
+  const names = [doc.base, ...doc.rules.map((r) => r.font)],
+    missing = names.filter((n) => !Object.hasOwn(fonts, n));
+  $("missing").textContent = missing.length
+    ? "再追加が必要な書体 " + missing.join(", ")
+    : "端末の書体を使用。Noto Sans JP がない場合は CJK JP または代替書体で表示します。";
+  const choices = Object.fromEntries(
+    [...Object.keys(fonts), ...missing].map((n) => [n, n]),
+  );
+  options($("base"), choices, doc.base);
+  $("rules").replaceChildren();
+  doc.rules.forEach((r, i) => {
+    const box = el($("rules"), "div");
+    el(box, "hr");
+    select(box, groups, r, "group", "対象");
+    if (r.group === "custom") field(box, "対象文字", r, "chars", "text");
+    select(box, choices, r, "font", "書体");
+    field(box, "%", r, "rate", "range", 0, 100);
+    button(box, "解除", () => {
+      doc.rules.splice(i, 1);
+      commit();
+    });
+  });
+  $("stack").replaceChildren();
+  doc.layers.forEach((l, i) => {
+    const b = button(
+      $("stack"),
+      (l.visible ? "● " : "○ ") +
+        l.name +
+        "　" +
+        l.start +
+        "–" +
+        (l.end || "末"),
+      () => {
+        index = i;
+        ui();
+      },
+    );
+    if (index === i) b.className = "active";
+    $("stack").prepend(b);
+  });
+  $("remove").disabled = doc.layers.length === 1;
+  $("up").disabled = index === doc.layers.length - 1;
+  $("down").disabled = !index;
+  $("clone").disabled = $("add").disabled = doc.layers.length >= 32;
+  $("addRule").disabled = doc.rules.length >= 16;
+  $("description").textContent =
+    "元レシピ ・ " + doc.key + "　" + recipes[doc.key][7];
+  settings(doc.layers[index]);
+  draw();
+}
+function add(l) {
+  index = doc.layers.push(l) - 1;
+  commit();
+}
+function move(dir) {
+  const a = doc.layers;
+  [a[index], a[index + dir]] = [a[index + dir], a[index]];
+  index += dir;
+  commit();
+}
+$("up").onclick = () => move(1);
+$("down").onclick = () => move(-1);
+$("remove").onclick = () => {
+  doc.layers.splice(index, 1);
+  commit();
+};
+$("clone").onclick = () => add(structuredClone(doc.layers[index]));
+options($("kind"), types, "star");
+$("add").onclick = () => add(layer($("kind").value));
+$("addRule").onclick = () => {
+  doc.rules.push({ group: "all", chars: "", font: "明朝", rate: 50 });
+  commit();
+};
+$("noto").onclick = () => {
+  doc.base = "Noto Sans JP";
+  doc.rules = [];
+  commit();
+};
+$("base").onchange = (e) => {
+  doc.base = e.target.value;
+  commit();
+};
+$("copy").oninput = (e) => {
+  doc.text = e.target.value;
+  draw();
+};
+$("copy").onchange = () => commit();
+$("bg").oninput = (e) => {
+  doc.bg = e.target.value;
+  draw();
+};
+$("bg").onchange = () => commit(false);
+$("clearBg").onchange = (e) => {
+  doc.transparent = e.target.checked;
+  commit();
+};
+for (const key in recipes)
+  button($("recipes"), key, () => {
+    doc = preset(key, doc.text);
+    index = 2;
+    commit();
+  });
+function animate(now) {
+  if (!playing) return;
+  if (now - last >= 32) {
+    $("time").value = (+$("time").value + (now - last) / 4) % 1001;
+    last = now;
+    render(ctx, doc, +$("time").value / 1000);
+  }
+  requestAnimationFrame(animate);
+}
+$("play").onclick = () => {
+  playing = !playing;
+  $("play").textContent = playing ? "Ⅱ 停止" : "▶ 再生";
+  if (playing) {
+    last = performance.now();
+    requestAnimationFrame(animate);
+  }
+};
+$("time").oninput = draw;
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$("png").onclick = () => $("stage").toBlob((b) => download(b, "moji.png"));
+$("save").onclick = () =>
+  download(new Blob([snapshot()], { type: "application/json" }), "moji.json");
+$("font").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const name = "File " + f.name.slice(0, 90),
+      id = "local" + crypto.randomUUID().replaceAll("-", "");
+    const face = await new FontFace(id, await f.arrayBuffer()).load();
+    document.fonts.add(face);
+    fonts[name] = id;
+    doc.base = name;
+    commit();
+    $("status").textContent = "書体を追加しました";
+  } catch {
+    $("status").textContent = "フォントを読み込めません";
+  } finally {
+    e.target.value = "";
+  }
+};
+
+function validate(d) {
+  const str = (s) => typeof s === "string" && s.length <= 100;
+  const num = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+  const color = (v) => str(v) && /^#[0-9a-f]{6}$/i.test(v);
+  const list = (arr, min, max, test) =>
+    Array.isArray(arr) && num(arr.length, min, max) && arr.every(test);
+  const known = (obj, key) => str(key) && Object.hasOwn(obj, key);
+  return (
+    d?.version === 1 &&
+    str(d.text) &&
+    d.text.length <= 80 &&
+    known(recipes, d.key) &&
+    color(d.bg) &&
+    typeof d.transparent === "boolean" &&
+    str(d.base) &&
+    list(
+      d.rules,
+      0,
+      16,
+      (r) =>
+        known(groups, r.group) &&
+        str(r.font) &&
+        str(r.chars) &&
+        num(r.rate, 0, 100),
+    ) &&
+    list(
+      d.layers,
+      1,
+      32,
+      (l) =>
+        known(types, l.type) &&
+        str(l.name) &&
+        str(l.symbol) &&
+        typeof l.visible === "boolean" &&
+        num(l.start, 1, 80) &&
+        num(l.end, 0, 80) &&
+        num(l.x, -400, 400) &&
+        num(l.y, -400, 400) &&
+        num(l.opacity, 0, 100) &&
+        num(l.size, 1, 100) &&
+        num(l.density, 0, 100) &&
+        num(l.seed, 0, 9999) &&
+        num(l.angle, 0, 360) &&
+        ["linear", "radial", "solid"].includes(l.mode) &&
+        list(l.stops, 2, 12, (s) => num(s.at, 0, 100) && color(s.color)),
+    )
+  );
+}
+$("open").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 250000) throw Error();
+    const data = JSON.parse(await file.text());
+    if (!validate(data)) throw Error();
+    doc = data;
+    index = 0;
+    commit();
+    $("status").textContent = "読み込みました";
+  } catch {
+    $("status").textContent = "非対応または壊れたプロジェクトです";
+  } finally {
+    e.target.value = "";
+  }
+};
+commit();
