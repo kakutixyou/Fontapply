@@ -119,3 +119,37 @@ class StorageTests(unittest.TestCase):
         page.evaluate("() => { releaseRead(); return pendingRestore; }")
         self.assertEqual(page.input_value("#copy"), "入力中の文章")
         self.assertIn("維持しました", page.inner_text("#notice"))
+
+    def test_saved_outlines_stay_frozen_until_explicit_refresh(self):
+        page = self.context.new_page()
+        page.set_default_timeout(5000)
+        widths = [640, 900]
+        requests = []
+
+        def outlines(route):
+            requests.append(route.request.url)
+            route.fulfill(json={
+                "metrics": {"units_per_em": 1000, "cap_height": 680},
+                "glyphs": {"0041": {
+                    "width": widths[len(requests) - 1],
+                    "contours": [{"closed": True, "points": [
+                        {"x": 0, "y": 0}, {"x": 100, "y": 680}, {"x": 400, "y": 0}
+                    ]}]
+                }}
+            })
+
+        page.route("**/api/glyphs/saved/outlines?*", outlines)
+        page.goto(self.url + "?project=8&mode=mix&text=A")
+        page.wait_for_function("savedShapes.get('A')?.width === 640")
+        page.fill("#copy", "ABC")
+        image = page.evaluate("document.querySelector('#stage').toDataURL()")
+        self.action(page, "persist", "保存しました")
+        page.reload()
+        page.wait_for_function("savedShapes.get('A')?.width === 640")
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(page.evaluate("document.querySelector('#stage').toDataURL()"), image)
+        page.click("#reloadGlyphs")
+        page.wait_for_function("savedShapes.get('A')?.width === 900")
+        self.assertNotEqual(page.evaluate("document.querySelector('#stage').toDataURL()"), image)
+        self.action(page, "resume", "復元しました")
+        self.assertEqual(page.evaluate("savedShapes.get('A').width"), 640)

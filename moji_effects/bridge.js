@@ -47,33 +47,55 @@ $("notice").after(glyphStatus);
 function outlineNotice(text) {
   glyphStatus.textContent = text;
 }
+// Keep raw coordinates alongside browser-only Path2D objects.
+let outlineData = null;
+let outlineGeneration = 0;
+function installOutlines(data, restored) {
+  const { metrics, glyphs } = data;
+  if (
+    !Number.isFinite(metrics.units_per_em) ||
+    metrics.units_per_em <= 0 ||
+    !Number.isFinite(metrics.cap_height)
+  )
+    throw Error();
+  const next = new Map();
+  for (const [hex, g] of Object.entries(glyphs)) {
+    if (!Number.isFinite(g.width) || g.width <= 0) throw Error();
+    next.set(String.fromCodePoint(parseInt(hex, 16)), {
+      width: g.width,
+      path: outlinePath(g),
+      em: metrics.units_per_em,
+      cap: metrics.cap_height,
+    });
+  }
+  savedShapes.clear();
+  next.forEach((v, k) => savedShapes.set(k, v));
+
+  outlineGeneration++;
+  outlineData = data;
+  outlineNotice(
+    restored
+      ? "保存時の字形を復元（" +
+          next.size +
+          " 字）。最新版は「字形を再取得」で反映できます。"
+      : "Fontapply から " + next.size + " 字を取得しました。",
+  );
+}
 async function reloadGlyphs() {
   $("reloadGlyphs").disabled = true;
+  const generation = outlineGeneration;
   try {
     const res = await fetch(
       "../api/glyphs/saved/outlines?project_id=" + project,
       { cache: "no-store" },
     );
     if (!res.ok) throw Error();
-    const { metrics, glyphs } = await res.json();
-    const next = new Map();
-    for (const [hex, g] of Object.entries(glyphs)) {
-      next.set(String.fromCodePoint(parseInt(hex, 16)), {
-        width: g.width,
-        path: outlinePath(g),
-        em: metrics.units_per_em,
-        cap: metrics.cap_height,
-      });
-    }
-    savedShapes.clear();
-    next.forEach((v, k) => savedShapes.set(k, v));
-    outlineNotice(
-      "保存済みの字形 " +
-        next.size +
-        " 字を取得。混植を保ったまま画面を切り替えられます。",
-    );
+    const data = await res.json();
+    if (generation !== outlineGeneration) return;
+    installOutlines(data, false);
     draw();
   } catch {
+    if (generation !== outlineGeneration) return;
     outlineNotice(
       "保存字形の取得に失敗しました。接続とプロジェクトを確認してください。前の取得結果または指定書体を使用します。",
     );
@@ -125,6 +147,10 @@ function storageBusy(busy) {
 $("persist").onclick = async () => {
   storageBusy(true);
   try {
+    if (linked && doc.useOutlines && !outlineData)
+      return notice(
+        "保存字形が未取得です。取得後に保存するか、保存字形の優先を解除してください。",
+      );
     const used = new Set([doc.base, ...doc.rules.map((r) => r.font)]);
     const files = [...used]
       .filter((n) => n.startsWith("File "))
@@ -133,7 +159,11 @@ $("persist").onclick = async () => {
         if (!pair) throw Error();
         return pair[1];
       });
-    loadedRevision = await workspace({ doc: structuredClone(doc), files });
+    loadedRevision = await workspace({
+      doc: structuredClone(doc),
+      files,
+      outlines: outlineData,
+    });
     notice(
       "この端末のプロジェクトに保存しました。使用中の追加書体も含みます。",
     );
@@ -173,6 +203,7 @@ async function restoreWorkspace(automatic = false) {
       throw Error();
     if (snapshot() !== before)
       return notice("復元中に編集がありました。現在の編集を維持しました。");
+    if (linked && data.outlines) installOutlines(data.outlines, true);
     doc = data.doc;
     loadedRevision = data.revision ?? 0;
     index = 0;
@@ -195,8 +226,13 @@ if (linked) {
       .join("") + " 日本語 ABC 123";
   doc.rules = [];
   saved = snapshot();
-  reloadGlyphs();
 }
 commit();
 mode();
-if (linked && mixing) restoreWorkspace(true);
+async function openProject() {
+  $("reloadGlyphs").disabled = true;
+  if (mixing) await restoreWorkspace(true);
+  if (!outlineData) await reloadGlyphs();
+  else $("reloadGlyphs").disabled = false;
+}
+if (linked) openProject();
