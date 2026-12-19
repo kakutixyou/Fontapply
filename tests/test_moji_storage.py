@@ -244,3 +244,38 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(page.evaluate("async () => (await workspace()).doc.text"), "初稿")
         self.action(page, "persist", "保存しました")
         check_dirty(False)
+
+    def test_outline_changes_compare_geometry_against_saved_revision(self):
+        page = self.context.new_page()
+        page.set_default_timeout(5000)
+        point = {"x": 20, "y": 40, "id": "initial"}
+        glyph = {"width": 500, "contours": [{"points": [point], "closed": True}]}
+        glyphs = {"0041": glyph}
+        page.route("**/api/glyphs/saved/outlines?*", lambda route: route.fulfill(
+            json={"metrics": {"units_per_em": 1000, "cap_height": 680}, "glyphs": glyphs}
+        ))
+        page.goto(self.url + "?project=15&mode=mix")
+        page.wait_for_function("savedShapes.has('A')")
+
+        def refresh(dirty):
+            page.evaluate("reloadGlyphs()")
+            self.assertEqual(page.is_visible("#unsaved"), dirty)
+
+        self.assertFalse(page.is_visible("#unsaved"))
+        self.action(page, "persist", "保存しました")
+        point["id"] = "new"
+        refresh(False)
+        point["x"] = 25
+        refresh(True)
+        self.assertIn("A", page.inner_text("#outlineChanges"))
+        point["x"] = 20
+        refresh(False)
+        glyph["width"] = 601
+        refresh(True)
+        self.action(page, "persist", "保存しました")
+        refresh(False)
+        glyphs["0042"] = glyphs.pop("0041")
+        refresh(True)
+        self.assertIn("2 字", page.inner_text("#outlineChanges"))
+        self.action(page, "resume", "復元しました")
+        self.assertFalse(page.is_visible("#unsaved"))

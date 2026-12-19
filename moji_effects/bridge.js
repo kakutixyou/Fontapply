@@ -20,13 +20,39 @@ unsaved.textContent = "● 未保存";
 unsaved.hidden = true;
 $("persist").before(unsaved);
 let checkpoint;
+// Compare geometry only when a new collection arrives, never on each frame.
+let outlineKeys = new Map();
+let savedKeys = outlineKeys;
+const changes = document.createElement("small");
+changes.id = "outlineChanges";
+$("notice").after(changes);
+function compareOutlines() {
+  const keys = new Set([...savedKeys.keys(), ...outlineKeys.keys()]);
+  const changed = [...keys].filter(
+    (k) => savedKeys.get(k) !== outlineKeys.get(k),
+  );
+  const sample = changed
+    .slice(0, 12)
+    .map((k) => (k === " " ? "空白" : k))
+    .join("・");
+  changes.textContent = changed.length
+    ? "未保存の字形 " +
+      changed.length +
+      " 字（" +
+      sample +
+      (changed.length > 12 ? "…" : "") +
+      "）"
+    : "";
+  changes.hidden = !changed.length;
+}
+compareOutlines();
 let writing = false;
 function warnBeforeLeaving(event) {
   event.preventDefault();
   event.returnValue = true;
 }
 function refreshDirty() {
-  const dirty = writing || snapshot() !== checkpoint;
+  const dirty = writing || !changes.hidden || snapshot() !== checkpoint;
   unsaved.hidden = !dirty;
   if (dirty) window.addEventListener("beforeunload", warnBeforeLeaving);
   else window.removeEventListener("beforeunload", warnBeforeLeaving);
@@ -79,9 +105,28 @@ function installOutlines(data, restored) {
   )
     throw Error();
   const next = new Map();
+  const keys = new Map();
+  const xy = (point) => (point ? [point.x, point.y] : null);
   for (const [hex, g] of Object.entries(glyphs)) {
     if (!Number.isFinite(g.width) || g.width <= 0) throw Error();
-    next.set(String.fromCodePoint(parseInt(hex, 16)), {
+    const char = String.fromCodePoint(parseInt(hex, 16));
+    keys.set(
+      char,
+      JSON.stringify([
+        metrics.units_per_em,
+        metrics.cap_height,
+        g.width,
+        g.contours.map((c) => [
+          c.closed,
+          c.points.map((p) => [
+            xy(p.pos ?? p),
+            xy(p.handleIn ?? p.handle_in),
+            xy(p.handleOut ?? p.handle_out),
+          ]),
+        ]),
+      ]),
+    );
+    next.set(char, {
       width: g.width,
       path: outlinePath(g),
       em: metrics.units_per_em,
@@ -92,6 +137,10 @@ function installOutlines(data, restored) {
   next.forEach((v, k) => savedShapes.set(k, v));
 
   outlineGeneration++;
+  if (restored || (!outlineData && loadedRevision === null && !writing))
+    savedKeys = keys;
+  outlineKeys = keys;
+  compareOutlines();
   outlineData = data;
   outlineNotice(
     restored
@@ -184,6 +233,7 @@ $("persist").onclick = async () => {
         return pair[1];
       });
     const submitted = snapshot();
+    const submittedKeys = outlineKeys;
     writing = true;
     refreshDirty();
     loadedRevision = await workspace({
@@ -197,8 +247,10 @@ $("persist").onclick = async () => {
       },
     });
     checkpoint = submitted;
+    savedKeys = submittedKeys;
+    compareOutlines();
     notice(
-      snapshot() === checkpoint
+      changes.hidden && snapshot() === checkpoint
         ? "この端末のプロジェクトに保存しました。使用中の追加書体も含みます。"
         : "保存開始時の内容を保存しました。その後の編集は未保存です。",
     );
@@ -220,6 +272,7 @@ $("persist").onclick = async () => {
 async function restoreWorkspace(automatic = false) {
   storageBusy(true);
   const before = snapshot();
+  const beforeGeneration = outlineGeneration;
   try {
     const data = await workspace();
     if (!data) {
@@ -238,7 +291,7 @@ async function restoreWorkspace(automatic = false) {
       )
     )
       throw Error();
-    if (snapshot() !== before)
+    if (snapshot() !== before || beforeGeneration !== outlineGeneration)
       return notice("復元中に編集がありました。現在の編集を維持しました。");
     if (linked && data.outlines) installOutlines(data.outlines, true);
     doc = data.doc;
