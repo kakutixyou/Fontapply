@@ -40,6 +40,13 @@ $("outlines").onchange = () => {
   doc.useOutlines = $("outlines").checked;
   commit();
 };
+// Keep outline failures visible even when local restoration succeeds.
+const glyphStatus = document.createElement("small");
+glyphStatus.setAttribute("role", "status");
+$("notice").after(glyphStatus);
+function outlineNotice(text) {
+  glyphStatus.textContent = text;
+}
 async function reloadGlyphs() {
   $("reloadGlyphs").disabled = true;
   try {
@@ -60,14 +67,14 @@ async function reloadGlyphs() {
     }
     savedShapes.clear();
     next.forEach((v, k) => savedShapes.set(k, v));
-    notice(
+    outlineNotice(
       "保存済みの字形 " +
         next.size +
         " 字を取得。混植を保ったまま画面を切り替えられます。",
     );
     draw();
   } catch {
-    notice(
+    outlineNotice(
       "保存字形の取得に失敗しました。接続とプロジェクトを確認してください。前の取得結果または指定書体を使用します。",
     );
   } finally {
@@ -143,19 +150,34 @@ $("persist").onclick = async () => {
     storageBusy(false);
   }
 };
-$("resume").onclick = async () => {
+async function restoreWorkspace(automatic = false) {
   storageBusy(true);
   const before = snapshot();
   try {
     const data = await workspace();
-    if (!data) return notice("この端末に保存データがありません。");
+    if (!data) {
+      if (!automatic) notice("この端末に保存データがありません。");
+      return;
+    }
     if (!validate(data.doc)) throw Error();
     for (const f of data.files) await addFont(f);
+    const names = [data.doc.base, ...data.doc.rules.map((r) => r.font)];
+    if (
+      names.some(
+        (n) =>
+          n.startsWith("File ") &&
+          !localFiles.has(n) &&
+          !Object.hasOwn(fonts, n),
+      )
+    )
+      throw Error();
     if (snapshot() !== before)
       return notice("復元中に編集がありました。現在の編集を維持しました。");
     doc = data.doc;
     loadedRevision = data.revision ?? 0;
     index = 0;
+    // The initial sample is not a user edit and must not become the first undo.
+    if (automatic) saved = snapshot();
     commit();
     notice("混植と演出を復元しました。");
   } catch {
@@ -163,7 +185,8 @@ $("resume").onclick = async () => {
   } finally {
     storageBusy(false);
   }
-};
+}
+$("resume").onclick = () => restoreWorkspace();
 if (linked) {
   doc.useOutlines = true;
   doc.text =
@@ -176,3 +199,4 @@ if (linked) {
 }
 commit();
 mode();
+if (linked && mixing) restoreWorkspace(true);

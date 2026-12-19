@@ -74,3 +74,48 @@ class StorageTests(unittest.TestCase):
         self.action(page, "resume", "復元しました")
         self.action(page, "persist", "保存しました")
         self.assertEqual(page.evaluate("async () => (await workspace()).revision"), 1)
+
+    def test_fontapply_reopens_only_the_linked_project(self):
+        page = self.context.new_page()
+        page.set_default_timeout(5000)
+        page.route("**/api/glyphs/saved/outlines?*", lambda route: route.fulfill(
+            json={"metrics": {"units_per_em": 1000, "cap_height": 680}, "glyphs": {}}
+        ))
+
+        def open_project(project):
+            page.goto(f"{self.url}?project={project}&mode=mix&text=Z")
+            page.wait_for_function("!document.querySelector('#resume').disabled")
+
+        open_project(23)
+        page.fill("#copy", "秋のABC")
+        page.click("#addRule")
+        page.click("#switchMode")
+        page.click("#clone")
+        self.action(page, "persist", "保存しました")
+        expected = page.evaluate("snapshot()")
+        open_project(24)
+        self.assertTrue(page.input_value("#copy").startswith("Z"))
+        self.assertEqual(page.evaluate("doc.rules.length"), 0)
+        open_project(23)
+        self.assertEqual(page.evaluate("snapshot()"), expected)
+        self.assertTrue(page.is_disabled("#undo"))
+        page.click("#switchMode")
+        self.assertEqual(page.evaluate("snapshot()"), expected)
+        self.action(page, "persist", "保存しました")
+
+    def test_pending_restore_does_not_replace_new_input(self):
+        page = self.tab()
+        page.fill("#copy", "保存した文章")
+        self.action(page, "persist", "保存しました")
+        page.evaluate("""() => {
+          const read = workspace;
+          let release;
+          const delay = new Promise(resolve => {release = resolve});
+          workspace = async () => {await delay; return read()};
+          window.releaseRead = release;
+          window.pendingRestore = restoreWorkspace(true);
+        }""")
+        page.fill("#copy", "入力中の文章")
+        page.evaluate("() => { releaseRead(); return pendingRestore; }")
+        self.assertEqual(page.input_value("#copy"), "入力中の文章")
+        self.assertIn("維持しました", page.inner_text("#notice"))
