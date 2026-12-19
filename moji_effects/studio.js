@@ -80,7 +80,7 @@ function select(parent, map, obj, key, title) {
     commit();
   };
 }
-function field(parent, title, obj, key, type, min, max) {
+function field(parent, title, obj, key, type, min, max, fallback) {
   const r = row(parent, title),
     node = el(r, "input");
   node.type = type;
@@ -91,7 +91,7 @@ function field(parent, title, obj, key, type, min, max) {
   }
   if (type === "text") node.maxLength = 80;
   if (type === "checkbox") node.checked = obj[key];
-  else node.value = obj[key];
+  else node.value = obj[key] ?? fallback;
   const out = type === "range" ? el(r, "output", obj[key]) : null;
   node.oninput = () => {
     if (!node.validity.valid || (type === "number" && !node.value)) return;
@@ -107,7 +107,7 @@ function field(parent, title, obj, key, type, min, max) {
   };
   node.onchange = () => commit(false);
   node.onblur = () => {
-    if (type === "number") node.value = obj[key];
+    if (type === "number") node.value = obj[key] ?? fallback;
   };
 }
 function gradientBar() {
@@ -252,6 +252,8 @@ function ui() {
     select(box, groups, r, "group", "対象");
     if (r.group === "custom") field(box, "対象文字", r, "chars", "text");
     select(box, choices, r, "font", "書体");
+    field(box, "開始位置", r, "start", "number", 1, 80, 1);
+    field(box, "終了位置（0 は末尾）", r, "end", "number", 0, 80, 0);
     field(box, "%", r, "rate", "range", 0, 100);
     button(box, "解除", () => {
       doc.rules.splice(i, 1);
@@ -280,7 +282,7 @@ function ui() {
   $("up").disabled = index === doc.layers.length - 1;
   $("down").disabled = !index;
   $("clone").disabled = $("add").disabled = doc.layers.length >= 32;
-  $("addRule").disabled = doc.rules.length >= 16;
+  $("rangeRule").disabled = $("addRule").disabled = doc.rules.length >= 16;
   $("description").textContent =
     "元レシピ ・ " + doc.key + "　" + recipes[doc.key][7];
   settings(doc.layers[index]);
@@ -305,6 +307,30 @@ $("remove").onclick = () => {
 $("clone").onclick = () => add(structuredClone(doc.layers[index]));
 options($("kind"), types, "star");
 $("add").onclick = () => add(layer($("kind").value));
+$("rangeRule").onclick = () => {
+  const input = $("copy");
+  const range = ruleRange(
+    input.value,
+    input.selectionStart,
+    input.selectionEnd,
+  );
+  if (!range) {
+    $("status").textContent = "テキスト欄で文字を選択してください。";
+    input.focus();
+    return;
+  }
+  doc.rules.push({
+    ...range,
+    group: "all",
+    chars: "",
+    font: doc.base === "明朝" ? "ゴシック" : "明朝",
+    rate: 100,
+  });
+  commit();
+  $("status").textContent =
+    range.start + "〜" + range.end + "文字目にルールを追加しました。";
+  $("rules").lastElementChild.querySelector('[aria-label="書体"]').focus();
+};
 $("addRule").onclick = () => {
   doc.rules.push({ group: "all", chars: "", font: "明朝", rate: 50 });
   commit();
@@ -431,6 +457,8 @@ function validate(d) {
         known(groups, r.group) &&
         str(r.font) &&
         str(r.chars) &&
+        (r.start === undefined || num(r.start, 1, 80)) &&
+        (r.end === undefined || num(r.end, 0, 80)) &&
         num(r.rate, 0, 100),
     ) &&
     list(

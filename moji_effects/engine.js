@@ -41,6 +41,22 @@ function random(i) {
   const v = Math.sin(i * 317.147 + 5) * 42317;
   return v - Math.floor(v);
 }
+// DOM input selections use UTF-16 offsets. Rules use 1-based grapheme positions.
+function ruleRange(text, start, end) {
+  if (start >= end) return null;
+  let first,
+    last,
+    position = 0;
+  for (const { segment, index } of segmenter.segment(text)) {
+    position++;
+    if (index >= end) break;
+    if (index + segment.length > start) {
+      first ??= position;
+      last = position;
+    }
+  }
+  return first ? { start: first, end: last } : null;
+}
 function compose(doc) {
   const chars = splitText(doc.text).map((char, i) => ({
     char,
@@ -49,9 +65,10 @@ function compose(doc) {
   }));
   const totals = doc.rules.map((r, ruleIndex) => {
     const custom = r.group === "custom" ? new Set(splitText(r.chars)) : null;
-    const targets = chars.filter(({ char }) =>
-      r.group === "custom" ? custom.has(char) : patterns[r.group].test(char),
-    );
+    const targets = chars.filter(({ char, i }) => {
+      if (i + 1 < (r.start ?? 1) || (r.end && i + 1 > r.end)) return false;
+      return custom ? custom.has(char) : patterns[r.group].test(char);
+    });
     const n = Math.round((targets.length * r.rate) / 100);
     targets
       .sort((a, b) => random(a.i) - random(b.i))

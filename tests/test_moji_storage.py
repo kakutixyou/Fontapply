@@ -388,3 +388,23 @@ class StorageTests(unittest.TestCase):
         self.assertIn("最終適用 2 字", counts.last.inner_text())
         page.uncheck("#outlines")
         self.assertIn("最終適用 3 字", counts.last.inner_text())
+
+    def test_range_rule_on_repeated_text_survives_restore(self):
+        page = self.tab()
+        page.click("#noto")
+        page.fill("#copy", "ABC ABC")
+        page.locator("#copy").evaluate("input => input.setSelectionRange(4,7)")
+        page.click("#rangeRule")
+        self.assertEqual(page.input_value('[aria-label="開始位置"]'), "5")
+        self.assertEqual(page.input_value('[aria-label="終了位置（0 は末尾）"]'), "7")
+        page.select_option('[aria-label="書体"]', "Mono")
+        self.action(page, "persist", "保存しました")
+        page.reload()
+        self.action(page, "resume", "復元しました")
+        self.assertEqual(page.evaluate("compose(doc).chars.map(c=>c.font)"),
+                         ["Noto Sans JP"] * 4 + ["Mono"] * 3)
+        page.fill('[aria-label="開始位置"]', "6")
+        page.locator('[aria-label="開始位置"]').blur()
+        self.assertIn("最終適用 2 字", page.inner_text(".rule-count"))
+        page.click("#undo")
+        self.assertIn("最終適用 3 字", page.inner_text(".rule-count"))
