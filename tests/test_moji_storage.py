@@ -212,3 +212,35 @@ class StorageTests(unittest.TestCase):
         page.goto(url)
         page.wait_for_function("savedShapes.get('A')?.width === 500")
         self.assertFalse(page.is_checked("#outlines"))
+
+    def test_unsaved_warning_tracks_edits_undo_and_pending_writes(self):
+        page = self.tab()
+
+        def check_dirty(expected):
+            self.assertEqual(page.is_visible("#unsaved"), expected)
+            self.assertEqual(page.evaluate("""() => !window.dispatchEvent(
+                new Event("beforeunload", {cancelable: true}))"""), expected)
+
+        check_dirty(False)
+        page.click("#addRule")
+        check_dirty(True)
+        page.click("#undo")
+        check_dirty(False)
+        page.fill("#copy", "初稿")
+        check_dirty(True)
+        self.action(page, "persist", "保存しました")
+        check_dirty(False)
+        page.evaluate("""() => {
+          const write = workspace;
+          const delay = new Promise(resolve => {window.finishWrite = resolve});
+          workspace = async (...args) => {await delay; return write(...args)};
+        }""")
+        page.click("#persist")
+        check_dirty(True)
+        page.fill("#copy", "次の版")
+        page.evaluate("finishWrite()")
+        page.locator("#notice").filter(has_text="その後の編集は未保存").wait_for()
+        check_dirty(True)
+        self.assertEqual(page.evaluate("async () => (await workspace()).doc.text"), "初稿")
+        self.action(page, "persist", "保存しました")
+        check_dirty(False)

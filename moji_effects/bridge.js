@@ -12,7 +12,27 @@ function previewDocument() {
     ? { ...doc, bg: "#ffffff", transparent: false, layers: [neutral] }
     : doc;
 }
+// The editor's undo cursor changes on every commit. A disk checkpoint changes
+// only after a successful IndexedDB transaction or a completed restore.
+const unsaved = document.createElement("strong");
+unsaved.id = "unsaved";
+unsaved.textContent = "● 未保存";
+unsaved.hidden = true;
+$("persist").before(unsaved);
+let checkpoint;
+let writing = false;
+function warnBeforeLeaving(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+function refreshDirty() {
+  const dirty = writing || snapshot() !== checkpoint;
+  unsaved.hidden = !dirty;
+  if (dirty) window.addEventListener("beforeunload", warnBeforeLeaving);
+  else window.removeEventListener("beforeunload", warnBeforeLeaving);
+}
 function showAssignments() {
+  refreshDirty();
   $("outlines").checked = !!doc.useOutlines;
   $("mapping").textContent = compose(doc)
     .chars.map(
@@ -163,6 +183,9 @@ $("persist").onclick = async () => {
         if (!pair) throw Error();
         return pair[1];
       });
+    const submitted = snapshot();
+    writing = true;
+    refreshDirty();
     loadedRevision = await workspace({
       doc: structuredClone(doc),
       files,
@@ -173,8 +196,11 @@ $("persist").onclick = async () => {
         lockFonts: $("lockFonts").checked,
       },
     });
+    checkpoint = submitted;
     notice(
-      "この端末のプロジェクトに保存しました。使用中の追加書体も含みます。",
+      snapshot() === checkpoint
+        ? "この端末のプロジェクトに保存しました。使用中の追加書体も含みます。"
+        : "保存開始時の内容を保存しました。その後の編集は未保存です。",
     );
   } catch (error) {
     if (error instanceof SaveConflict) {
@@ -186,6 +212,8 @@ $("persist").onclick = async () => {
       "保存できませんでした。追加書体と端末の空き容量を確認してください。",
     );
   } finally {
+    writing = false;
+    refreshDirty();
     storageBusy(false);
   }
 };
@@ -228,7 +256,8 @@ async function restoreWorkspace(automatic = false) {
         : $("time").defaultValue;
     $("lockFonts").checked = typeof lockFonts === "boolean" ? lockFonts : true;
     // The initial sample is not a user edit and must not become the first undo.
-    if (automatic) saved = snapshot();
+    checkpoint = snapshot();
+    if (automatic) saved = checkpoint;
     commit();
     notice("混植と演出を復元しました。");
   } catch {
@@ -247,6 +276,7 @@ if (linked) {
   doc.rules = [];
   saved = snapshot();
 }
+checkpoint = snapshot();
 commit();
 mode();
 async function openProject() {
