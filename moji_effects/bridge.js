@@ -163,6 +163,11 @@ $("persist").onclick = async () => {
       doc: structuredClone(doc),
       files,
       outlines: outlineData,
+      view: {
+        frame: $("time").valueAsNumber,
+        layer: index,
+        lockFonts: $("lockFonts").checked,
+      },
     });
     notice(
       "この端末のプロジェクトに保存しました。使用中の追加書体も含みます。",
@@ -206,7 +211,18 @@ async function restoreWorkspace(automatic = false) {
     if (linked && data.outlines) installOutlines(data.outlines, true);
     doc = data.doc;
     loadedRevision = data.revision ?? 0;
-    index = 0;
+    // Resume paused so PNG export reproduces the frame the user saved.
+    if (playing) $("play").click();
+    const { frame, layer, lockFonts } = data.view ?? {};
+    index =
+      Number.isInteger(layer) && layer >= 0 && layer < doc.layers.length
+        ? layer
+        : 0;
+    $("time").value =
+      Number.isInteger(frame) && frame >= 0 && frame <= 1000
+        ? frame
+        : $("time").defaultValue;
+    $("lockFonts").checked = typeof lockFonts === "boolean" ? lockFonts : true;
     // The initial sample is not a user edit and must not become the first undo.
     if (automatic) saved = snapshot();
     commit();
