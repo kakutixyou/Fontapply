@@ -397,7 +397,39 @@ function download(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-$("png").onclick = () => $("stage").toBlob((b) => download(b, "moji.png"));
+function exportPng(canvas, name) {
+  canvas.toBlob((blob) => {
+    if (blob) download(blob, name);
+    else $("status").textContent = "PNG を作成できませんでした。";
+  }, "image/png");
+}
+$("png").onclick = () =>
+  exportPng($("stage"), mixing ? "moji-mix.png" : "moji.png");
+$("layerPng").onclick = () => {
+  const selected = doc.layers[index];
+  const run = splitText(doc.text).slice(
+    selected.start - 1,
+    selected.end || undefined,
+  );
+  if (!run.length || !selected.opacity) {
+    $("status").textContent = "選択層の文字範囲と不透明度を確認してください。";
+    return;
+  }
+  // Render off-screen at the same size and position for compositing in other apps.
+  const canvas = document.createElement("canvas");
+  canvas.width = $("stage").width;
+  canvas.height = $("stage").height;
+  render(
+    canvas.getContext("2d"),
+    {
+      ...doc,
+      transparent: true,
+      layers: [{ ...selected, visible: true }],
+    },
+    $("time").valueAsNumber / 1000,
+  );
+  exportPng(canvas, "moji-layer-" + (index + 1) + "-" + selected.type + ".png");
+};
 $("save").onclick = () =>
   download(new Blob([snapshot()], { type: "application/json" }), "moji.json");
 $("font").onchange = async (e) => {

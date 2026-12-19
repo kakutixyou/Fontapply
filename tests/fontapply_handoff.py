@@ -1,4 +1,5 @@
 """Run from the repository root with python -m tests.fontapply_handoff."""
+import base64
 import os
 import shutil
 import socket
@@ -14,6 +15,17 @@ from playwright.sync_api import sync_playwright
 
 from python_backend import main
 from python_backend.api import routes_font_generator, routes_projects
+
+
+def export_png(tab, selector, name):
+    with tab.expect_download() as result:
+        tab.click(selector)
+    assert result.value.suggested_filename == name
+    data = result.value.path().read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert int.from_bytes(data[16:20], "big") == 1600
+    assert int.from_bytes(data[20:24], "big") == 900
+    return data
 
 
 def verify(origin):
@@ -63,7 +75,28 @@ def verify(origin):
         assert shared["glyphs"] == {}
         tab.fill("#copy", "ABC東京")
         tab.click("#addRule")
+        assert tab.is_hidden("#layerPng")
+        sample = export_png(tab, "#png", "moji-mix.png")
         tab.click("#switchMode")
+        tab.click("#stack button:nth-child(2)")
+        tab.wait_for_function("doc.layers[index].type === 'fill'")
+        full = export_png(tab, "#png", "moji.png")
+        assert full != sample
+        before = tab.evaluate("snapshot()")
+        layer = export_png(tab, "#layerPng", "moji-layer-3-fill.png")
+        assert tab.evaluate("snapshot()") == before
+        assert export_png(tab, "#png", "moji.png") == full
+        assert tab.evaluate("""async encoded => {
+          const image = new Image();
+          image.src = "data:image/png;base64," + encoded;
+          await image.decode();
+          const c = document.createElement("canvas");
+          c.width = image.width; c.height = image.height;
+          const ctx = c.getContext("2d");
+          ctx.drawImage(image, 0, 0);
+          const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
+          return pixels[3] === 0 && pixels.some((v,i) => i % 4 === 3 && v > 0);
+        }""", base64.b64encode(layer).decode())
         tab.click("#persist")
         tab.wait_for_function("loadedRevision === 1")
         tab.close()
@@ -73,6 +106,9 @@ def verify(origin):
         tab.wait_for_function("loadedRevision === 1")
         assert tab.input_value("#copy") == "ABC東京"
         assert tab.evaluate("doc.rules.length === 1 && savedShapes.has('A')")
+        tab.click("#switchMode")
+        assert export_png(tab, "#png", "moji.png") == full
+        assert export_png(tab, "#layerPng", "moji-layer-3-fill.png") == layer
         assert not errors, errors
         browser.close()
 

@@ -96,6 +96,8 @@ function showAssignments({ chars, totals }) {
 }
 function mode() {
   document.body.classList.toggle("mix", mixing);
+  $("png").textContent = mixing ? "混植見本を PNG 出力" : "作品を PNG 出力";
+  $("layerPng").hidden = mixing;
   $("switchMode").textContent = mixing
     ? "この混植を Moji Studio で加工 →"
     : "← 混植に戻る";
