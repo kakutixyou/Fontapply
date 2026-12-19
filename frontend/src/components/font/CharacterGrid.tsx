@@ -22,7 +22,7 @@ import type {
 import {
   CHAR_SETS, getUnicodeName, charToUnicode,
 } from './CharacterGrid.types';
-import './CharacterGrid.css';
+import './Charactergrid.css';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Status helpers
