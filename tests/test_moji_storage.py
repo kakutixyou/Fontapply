@@ -315,3 +315,43 @@ class StorageTests(unittest.TestCase):
         page.click("#refreshSelected")
         page.get_by_text("基準サイズが異なる", exact=False).wait_for()
         self.assertEqual(page.evaluate(read), [810, 600, 700, 840])
+
+    def test_outline_undo_redo_preserves_layer_edits(self):
+        page = self.context.new_page()
+        page.set_default_timeout(5000)
+        widths = {"0041": 500, "0042": 600}
+        page.route("**/api/glyphs/saved/outlines?*", lambda route: route.fulfill(
+            json={"metrics": {"units_per_em": 1000, "cap_height": 680},
+                  "glyphs": {k: {"width": v, "contours": []} for k, v in widths.items()}}
+        ))
+        page.goto(self.url + "?project=12&mode=mix")
+        page.wait_for_function("savedShapes.size === 2")
+        self.action(page, "persist", "保存しました")
+        page.evaluate("reloadGlyphs()")
+        self.assertTrue(page.is_disabled("#undoOutlines"))
+        widths.update({"0041": 720, "0042": 840})
+        page.click("#partialOutlines summary")
+        page.fill("#outlineChars", "A")
+        page.click("#refreshSelected")
+        page.wait_for_function("savedShapes.get('A').width === 720")
+        page.evaluate("reloadGlyphs()")
+        page.click("#switchMode")
+        page.click("#clone")
+        page.click("#addRule")
+        edited = page.evaluate("snapshot()")
+        read = "Array.from(savedShapes.values(), s => s.width)"
+        page.click("#undoOutlines")
+        self.assertEqual(page.evaluate(read), [720, 600])
+        page.click("#undoOutlines")
+        self.assertEqual(page.evaluate(read), [500, 600])
+        self.assertTrue(page.is_hidden("#outlineChanges"))
+        self.assertTrue(page.is_visible("#unsaved"))
+        page.click("#redoOutlines")
+        self.assertEqual(page.evaluate(read), [720, 600])
+        self.assertEqual(page.evaluate("snapshot()"), edited)
+        widths["0041"] = 950
+        page.evaluate("reloadGlyphs()")
+        self.assertTrue(page.is_disabled("#redoOutlines"))
+        self.action(page, "resume", "復元しました")
+        self.assertTrue(page.is_disabled("#undoOutlines"))
+        self.assertEqual(page.evaluate(read), [500, 600])

@@ -96,7 +96,31 @@ function outlineNotice(text) {
 // Keep raw coordinates alongside browser-only Path2D objects.
 let outlineData = null;
 let outlineGeneration = 0;
-function installOutlines(data, restored) {
+// Outline updates have their own history so they never revert layer changes.
+const previousOutlines = [];
+const nextOutlines = [];
+$("outlineHistory").hidden = !linked;
+function syncOutlineButtons() {
+  $("undoOutlines").disabled = !previousOutlines.length;
+  $("redoOutlines").disabled = !nextOutlines.length;
+}
+function stepOutlines(from, to) {
+  if (!from.length) return;
+  const current = outlineData;
+  installOutlines(from.at(-1), false, true);
+  from.pop();
+  to.push(current);
+  syncOutlineButtons();
+  outlineNotice(
+    from === previousOutlines
+      ? "字形更新を戻しました。"
+      : "字形更新をやり直しました。",
+  );
+  draw();
+}
+$("undoOutlines").onclick = () => stepOutlines(previousOutlines, nextOutlines);
+$("redoOutlines").onclick = () => stepOutlines(nextOutlines, previousOutlines);
+function installOutlines(data, restored, replay = false) {
   const { metrics, glyphs } = data;
   if (
     !Number.isFinite(metrics.units_per_em) ||
@@ -133,6 +157,19 @@ function installOutlines(data, restored) {
       cap: metrics.cap_height,
     });
   }
+  if (restored) {
+    previousOutlines.length = nextOutlines.length = 0;
+  } else if (
+    !replay &&
+    outlineData &&
+    (keys.size !== outlineKeys.size ||
+      [...keys].some(([char, key]) => outlineKeys.get(char) !== key))
+  ) {
+    previousOutlines.push(outlineData);
+    if (previousOutlines.length > 10) previousOutlines.shift();
+    nextOutlines.length = 0;
+  }
+  syncOutlineButtons();
   savedShapes.clear();
   next.forEach((v, k) => savedShapes.set(k, v));
 
