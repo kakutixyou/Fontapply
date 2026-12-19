@@ -237,7 +237,10 @@ function render(ctx, doc, t) {
   let width = 0;
   for (const c of chars) {
     ctx.font = font(c, 240);
-    c.width = ctx.measureText(c.char).width;
+    c.shape = shapeFor(doc, c.char);
+    c.width = c.shape
+      ? (240 * c.shape.width) / c.shape.em
+      : ctx.measureText(c.char).width;
     width += c.width;
   }
   const scale = Math.min(1, 1360 / Math.max(1, width));
@@ -265,17 +268,62 @@ function render(ctx, doc, t) {
       if (l.type === "shadow") ctx.filter = "blur(" + l.size + "px)";
       run.forEach((c, i) => {
         ctx.font = font(c, 240 * scale);
-        if (l.type === "edge") ctx.strokeText(c.char, c.x, 450);
+        if (l.type === "edge") drawChar(ctx, c, 450, scale, true);
         else {
           const p =
             l.type === "reveal"
               ? Math.min(1, Math.max(0, t * (run.length + 1) - i))
               : 1;
           ctx.globalAlpha = (p * l.opacity) / 100;
-          ctx.fillText(c.char, c.x, 450 + 80 * (1 - p));
+          drawChar(ctx, c, 450 + 80 * (1 - p), scale, false);
         }
       });
     }
     ctx.restore();
   }
+}
+
+// Only project overrides replace system font glyphs. Coordinates are absolute,
+// y-up and in design units. Both editor and generator point formats are stored.
+const savedShapes = new Map();
+function shapeFor(doc, char) {
+  return doc.useOutlines ? savedShapes.get(char) : undefined;
+}
+function outlinePath(g) {
+  const path = new Path2D();
+  for (const contour of g.contours) {
+    const pts = contour.points;
+    if (!pts.length) continue;
+    const first = pts[0].pos ?? pts[0];
+    path.moveTo(first.x, first.y);
+    for (let i = 1; i < pts.length + Number(contour.closed); i++) {
+      const a = pts[i - 1],
+        b = pts[i % pts.length],
+        q = b.pos ?? b;
+      const out = a.handleOut ?? a.handle_out,
+        inc = b.handleIn ?? b.handle_in;
+      if (out || inc) {
+        const u = out ?? a.pos ?? a,
+          v = inc ?? q;
+        path.bezierCurveTo(u.x, u.y, v.x, v.y, q.x, q.y);
+      } else path.lineTo(q.x, q.y);
+    }
+    if (contour.closed) path.closePath();
+  }
+  return path;
+}
+function drawChar(ctx, c, y, scale, edge) {
+  if (!c.shape) {
+    if (edge) ctx.strokeText(c.char, c.x, y);
+    else ctx.fillText(c.char, c.x, y);
+    return;
+  }
+  const path = new Path2D(),
+    k = (240 * scale) / c.shape.em;
+  path.addPath(
+    c.shape.path,
+    new DOMMatrix([k, 0, 0, -k, c.x, y + (c.shape.cap * k) / 2]),
+  );
+  if (edge) ctx.stroke(path);
+  else ctx.fill(path);
 }

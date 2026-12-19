@@ -164,6 +164,19 @@ async def list_glyphs() -> GlyphListResponse:
     supported = get_supported_unicodes()
     return GlyphListResponse(supported=supported, total=len(supported))
 
+@router.get("/saved/outlines")
+def list_saved_outlines(project_id: int = Query(default=0, ge=0)) -> dict[str, Any]:
+    """Read only overrides. Generated defaults must not hide the chosen typeface."""
+    validate_project_id(project_id)
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        rows = conn.execute(
+            "SELECT unicode, glyph_json FROM glyph_overrides WHERE project_id = ?",
+            (project_id,),
+        )
+        glyphs = {key: json.loads(data) for key, data in rows}
+    return {"metrics": FONT_METRICS, "glyphs": glyphs}
+
+
 @router.get("/{unicode}", response_model=GlyphResponse)
 async def get_glyph(
     unicode: str,

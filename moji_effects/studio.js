@@ -46,7 +46,8 @@ function draw() {
       current.start +
       "–" +
       (current.end || "末");
-  render(ctx, doc, +$("time").value / 1000);
+  showAssignments();
+  render(ctx, previewDocument(), +$("time").value / 1000);
   const { chars, totals } = compose(doc);
   $("count").textContent =
     "各ルール " +
@@ -236,7 +237,7 @@ function ui() {
     ? "再追加が必要な書体 " + missing.join(", ")
     : "端末の書体を使用。Noto Sans JP がない場合は CJK JP または代替書体で表示します。";
   const choices = Object.fromEntries(
-    [...Object.keys(fonts), ...missing].map((n) => [n, n]),
+    [...Object.keys(fonts), ...names].map((n) => [n, n]),
   );
   options($("base"), choices, doc.base);
   $("rules").replaceChildren();
@@ -305,6 +306,7 @@ $("addRule").onclick = () => {
 };
 $("noto").onclick = () => {
   doc.base = "Noto Sans JP";
+  doc.useOutlines = false;
   doc.rules = [];
   commit();
 };
@@ -328,7 +330,12 @@ $("clearBg").onchange = (e) => {
 };
 for (const key in recipes)
   button($("recipes"), key, () => {
-    doc = preset(key, doc.text);
+    const next = preset(key, doc.text);
+    if ($("lockFonts").checked) {
+      next.base = doc.base;
+      next.rules = structuredClone(doc.rules);
+    }
+    doc = { ...next, useOutlines: !!doc.useOutlines };
     index = 2;
     commit();
   });
@@ -337,7 +344,7 @@ function animate(now) {
   if (now - last >= 32) {
     $("time").value = (+$("time").value + (now - last) / 4) % 1001;
     last = now;
-    render(ctx, doc, +$("time").value / 1000);
+    render(ctx, previewDocument(), +$("time").value / 1000);
   }
   requestAnimationFrame(animate);
 }
@@ -364,11 +371,7 @@ $("font").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
   try {
-    const name = "File " + f.name.slice(0, 90),
-      id = "local" + crypto.randomUUID().replaceAll("-", "");
-    const face = await new FontFace(id, await f.arrayBuffer()).load();
-    document.fonts.add(face);
-    fonts[name] = id;
+    const name = await addFont(f);
     doc.base = name;
     commit();
     $("status").textContent = "書体を追加しました";
@@ -378,7 +381,27 @@ $("font").onchange = async (e) => {
     e.target.value = "";
   }
 };
+const localFiles = new Map();
+async function addFont(f) {
+  const bytes = await f.arrayBuffer();
+  const digest = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).slice(0, 8),
+    (n) => n.toString(16).padStart(2, "0"),
+  ).join("");
+  const name = "File " + f.name.slice(0, 74) + " · " + digest,
+    id = "local" + crypto.randomUUID().replaceAll("-", "");
+  if (localFiles.has(name)) return name;
+  const face = await new FontFace(id, bytes).load();
+  document.fonts.add(face);
+  fonts[name] = id;
+  // Older JSON documents referred to fonts by filename alone.
+  const legacy = "File " + f.name.slice(0, 90);
+  if (!Object.hasOwn(fonts, legacy))
+    Object.defineProperty(fonts, legacy, { value: id, enumerable: false });
 
+  localFiles.set(name, f);
+  return name;
+}
 function validate(d) {
   const str = (s) => typeof s === "string" && s.length <= 100;
   const num = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -388,6 +411,7 @@ function validate(d) {
   const known = (obj, key) => str(key) && Object.hasOwn(obj, key);
   return (
     d?.version === 1 &&
+    (d.useOutlines === undefined || typeof d.useOutlines === "boolean") &&
     str(d.text) &&
     d.text.length <= 80 &&
     known(recipes, d.key) &&
@@ -444,4 +468,3 @@ $("open").onchange = async (e) => {
     e.target.value = "";
   }
 };
-commit();
