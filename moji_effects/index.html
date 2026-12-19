@@ -206,7 +206,13 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
 <button id="switchMode" class="primary"></button>
 <label><input type="checkbox" id="lockFonts" checked>レシピで混植を維持</label>
 <label id="useSaved"><input type="checkbox" id="outlines">保存字形を優先</label>
-<button id="reloadGlyphs">字形を再取得</button>
+<button id="reloadGlyphs">字形を再取得（全体）</button>
+<details id="partialOutlines" hidden>
+  <summary>一部の字形だけ更新</summary>
+  <label>更新する文字<input id="outlineChars" type="text" maxlength="80" placeholder="例 ABC" /></label>
+  <button id="refreshSelected" disabled>指定文字を更新</button>
+  <small>取得先にない字形は保持します。</small>
+</details>
 <button id="persist">端末に保存</button><button id="resume">端末から復元</button>
 <small role="status" id="notice"></small></div>
 <main>

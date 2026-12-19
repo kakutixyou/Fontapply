@@ -279,3 +279,39 @@ class StorageTests(unittest.TestCase):
         self.assertIn("2 字", page.inner_text("#outlineChanges"))
         self.action(page, "resume", "復元しました")
         self.assertFalse(page.is_visible("#unsaved"))
+
+    def test_partial_refresh_keeps_missing_and_unselected_glyphs(self):
+        page = self.context.new_page()
+        page.set_default_timeout(5000)
+        widths = {"0041": 500, "0042": 600, "0043": 700}
+        metrics = {"units_per_em": 1000, "cap_height": 680}
+        page.route("**/api/glyphs/saved/outlines?*", lambda route: route.fulfill(
+            json={"metrics": metrics, "glyphs": {
+                k: {"width": v, "contours": []} for k, v in widths.items()
+            }}
+        ))
+        page.goto(self.url + "?project=44&mode=mix")
+        page.wait_for_function("savedShapes.size === 3")
+        page.click("#addRule")
+        original = page.evaluate("snapshot()")
+        self.action(page, "persist", "保存しました")
+        widths.clear()
+        widths.update({"0041": 810, "0043": 830, "0044": 840})
+        page.click("#partialOutlines summary")
+        page.fill("#outlineChars", "ABAD")
+        page.click("#refreshSelected")
+        page.wait_for_function("savedShapes.has('D')")
+        read = "Array.from(savedShapes.values(), s => s.width)"
+        self.assertEqual(page.evaluate(read), [810, 600, 700, 840])
+        self.assertEqual(page.evaluate("snapshot()"), original)
+        self.assertTrue(page.is_visible("#unsaved"))
+        self.action(page, "persist", "保存しました")
+        page.reload()
+        page.wait_for_function("savedShapes.has('D')")
+        self.assertEqual(page.evaluate(read), [810, 600, 700, 840])
+        metrics["units_per_em"] = 2048
+        page.click("#partialOutlines summary")
+        page.fill("#outlineChars", "C")
+        page.click("#refreshSelected")
+        page.get_by_text("基準サイズが異なる", exact=False).wait_for()
+        self.assertEqual(page.evaluate(read), [810, 600, 700, 840])

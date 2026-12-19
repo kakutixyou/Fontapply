@@ -150,7 +150,46 @@ function installOutlines(data, restored) {
       : "Fontapply から " + next.size + " 字を取得しました。",
   );
 }
-async function reloadGlyphs(preferSaved = false) {
+$("partialOutlines").hidden = !linked;
+$("refreshSelected").onclick = () => {
+  const chars = new Set(splitText($("outlineChars").value));
+  if (!chars.size) return outlineNotice("更新する文字を入力してください。");
+  return reloadGlyphs(false, chars);
+};
+
+function mergeSelected(data, chars) {
+  // One collection has one coordinate system. Never rescale untouched letters.
+  const { metrics, glyphs } = outlineData;
+  if (
+    metrics.units_per_em !== data.metrics.units_per_em ||
+    metrics.cap_height !== data.metrics.cap_height
+  ) {
+    outlineNotice("字形の基準サイズが異なるため、一部更新を中止しました。");
+    return;
+  }
+  const merged = { ...glyphs };
+  let count = 0;
+  for (const [hex, glyph] of Object.entries(data.glyphs)) {
+    const char = String.fromCodePoint(parseInt(hex, 16));
+    if (!chars.has(char)) continue;
+    merged[hex] = glyph;
+    count++;
+  }
+  if (count) installOutlines({ metrics, glyphs: merged }, false);
+  outlineNotice(
+    "指定した " +
+      chars.size +
+      " 字のうち " +
+      count +
+      " 字を取得しました。残りは保持しました。" +
+      (doc.useOutlines
+        ? ""
+        : "表示するには「保存字形を優先」をオンにしてください。"),
+  );
+  draw();
+}
+async function reloadGlyphs(preferSaved = false, chars = null) {
+  $("refreshSelected").disabled = true;
   $("reloadGlyphs").disabled = true;
   const generation = outlineGeneration;
   try {
@@ -161,6 +200,7 @@ async function reloadGlyphs(preferSaved = false) {
     if (!res.ok) throw Error();
     const data = await res.json();
     if (generation !== outlineGeneration) return;
+    if (chars) return mergeSelected(data, chars);
     installOutlines(data, false);
     if (preferSaved && !doc.useOutlines) {
       doc.useOutlines = true;
@@ -174,6 +214,7 @@ async function reloadGlyphs(preferSaved = false) {
     );
   } finally {
     $("reloadGlyphs").disabled = false;
+    $("refreshSelected").disabled = !outlineData;
   }
 }
 $("reloadGlyphs").onclick = () => reloadGlyphs();
@@ -337,6 +378,9 @@ async function openProject() {
   if (mixing) await restoreWorkspace(true);
   const latest = params.get("outlines") === "latest";
   if (!outlineData || latest) await reloadGlyphs(latest);
-  else $("reloadGlyphs").disabled = false;
+  else {
+    $("reloadGlyphs").disabled = false;
+    $("refreshSelected").disabled = false;
+  }
 }
 if (linked) openProject();
