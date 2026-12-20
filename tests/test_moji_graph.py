@@ -94,3 +94,40 @@ class GraphTests(unittest.TestCase):
         page.wait_for_function(pos + "?.[0] === 44")
         self.assertTrue(page.locator(".wires.free").is_visible())
         self.assertEqual(page.evaluate(pos), [44, 118])
+
+    def test_copy_graph_batch(self):
+        page = self.tab()
+        page.select_option("#geometryKind", "ripple")
+        page.get_by_text("＋ ノード追加", exact=True).click()
+        page.get_by_text("自由配置", exact=True).click()
+        before = page.evaluate("snapshot()")
+        page.click("#graphCopy summary")
+        self.assertTrue(page.is_disabled('#graphCopy input[value="3"]'))
+        page.get_by_text("文字の層を選択", exact=True).click()
+        page.click("#applyGraphCopy")
+        copied = page.evaluate("snapshot()")
+        self.assertTrue(page.evaluate("""() => {
+          const [shadow, edge, fill, star] = doc.layers;
+          return validate(doc) && shadow.graph.free && !star.graph &&
+            shadow.graph.nodes[0] !== edge.graph.nodes[0] &&
+            JSON.stringify(edge.graph) === JSON.stringify(fill.graph);
+        }"""))
+        page.click("#undo")
+        self.assertEqual(page.evaluate("snapshot()"), before)
+        page.click("#redo")
+        self.assertEqual(page.evaluate("snapshot()"), copied)
+        page.select_option("#geometryKind", "spin")
+        page.get_by_text("＋ ノード追加", exact=True).click()
+        page.click("#graphCopy summary")
+        page.check('#graphCopy input[value="1"]')
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.click("#applyGraphCopy")
+        self.assertEqual(page.evaluate("doc.layers[1].graph.nodes.length"), 1)
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.click("#applyGraphCopy")
+        self.assertEqual(page.evaluate("doc.layers.map(l=>l.graph?.nodes.length || 0)"), [1,2,2,0])
+        self.action(page, "persist", "保存しました")
+        page.click("#undo")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.click("#resume")
+        page.wait_for_function("doc.layers[1].graph.nodes.length === 2")

@@ -566,6 +566,7 @@ function editGraph(layer) {
     graph.output = nodes.push({ op, input: graph.output, value: geometryOps[op][3] });
     commit();
   }).disabled = nodes.length >= 12;
+  if (nodes.length) graphCopyControls(panel, layer);
   if (nodes.length) drawWires(panel, layer, ports);
   nodes.forEach((n, i) => {
     const id = i + 1;
@@ -596,4 +597,61 @@ function editGraph(layer) {
     const route = geometryPath(graph).reverse().map(id => ports[id]);
     el(panel, "p", ["元の層", ...route, "出力"].join(" → "));
   }
+}
+
+// Copy the whole graph, including disconnected branches and layout. Each
+// destination owns its copy so later edits never affect another layer.
+function graphCopyControls(panel, source) {
+  if (doc.layers.length < 2) return;
+  const group = el(panel, "details");
+  group.id = "graphCopy";
+  el(group, "summary", "他の層にもノードをコピー");
+  el(group, "small", "色・文字範囲・層の位置は維持します。コピー後は層ごとに編集できます。");
+  const glyphOnly = source.graph.nodes.some(n => glyphMotion.includes(n.op));
+  const targets = [];
+  const actions = row(group);
+  const list = el(group, "div");
+  const apply = button(group, "選択した層にコピー", () => {
+    const chosen = targets.filter(t => t.box.checked && !t.box.disabled);
+    if (!chosen.length) return;
+    const existing = chosen.filter(t => t.layer.graph?.nodes.length);
+    if (existing.length && !confirm(
+      "次の層の既存ノードを置き換えますか？\n" +
+      existing.map(t => t.label).join("\n")
+    )) return;
+    for (const t of chosen) t.layer.graph = structuredClone(source.graph);
+    commit();
+    notice(chosen.length + " 層にノードをコピーしました。元に戻す操作で一括解除できます。");
+  });
+  function update() {
+    const count = targets.filter(t => t.box.checked && !t.box.disabled).length;
+    apply.disabled = !count;
+    apply.textContent = count ? count + " 層にコピー" : "コピー先を選択してください";
+  }
+  doc.layers.forEach((layer, i) => {
+    if (layer === source) return;
+    const textLayer = ["fill", "edge", "shadow", "reveal"].includes(layer.type);
+    const line = el(list, "label");
+    line.className = "row";
+    const box = el(line, "input");
+    box.type = "checkbox";
+    box.value = i;
+    box.disabled = glyphOnly && !textLayer;
+    box.onchange = update;
+    const label = (i + 1) + " ・ " + layer.name + "（" + types[layer.type] + "）";
+    line.append(label);
+    if (box.disabled) el(line, "small", "文字単位の動きは対象外");
+    else if (layer.graph?.nodes.length) el(line, "small", "既存ノードあり");
+    targets.push({layer, box, label, textLayer});
+  });
+  button(actions, "文字の層を選択", () => {
+    for (const t of targets) t.box.checked = t.textLayer;
+    update();
+  });
+  button(actions, "選択を解除", () => {
+    for (const t of targets) t.box.checked = false;
+    update();
+  });
+  apply.id = "applyGraphCopy";
+  update();
 }
