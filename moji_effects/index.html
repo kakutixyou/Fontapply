@@ -221,6 +221,18 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
   <small>取得先にない字形は保持します。</small>
 </details>
 <button id="persist">端末に保存</button><button id="resume">端末から復元</button>
+<details id="fontRanges">
+  <summary>収録文字を追加</summary>
+  <div class="row">
+    <label><input type="checkbox" value="ぁゖ">ひらがな</label>
+    <label><input type="checkbox" value="ァヶー">カタカナ・長音</label>
+    <label><input type="checkbox" value="AZ">A〜Z</label>
+    <label><input type="checkbox" value="az">a〜z</label>
+    <label><input type="checkbox" value="09">0〜9</label>
+    <label>追加文字<input type="text" id="extraGlyphs" maxlength="512" placeholder="例　。、！？"></label>
+  </div>
+  <small>今回のフォントと合成用 JSON に追加します。追加分には位置指定のない混植ルールを適用します。</small>
+</details>
 <button id="buildFont">TTF・OTF を保存</button>
 <button id="fontManifest">フォント合成用 JSON（CLI）</button>
 <small role="status" id="notice"></small></div>
@@ -306,7 +318,7 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
   </main>
   <dialog id="fontDialog" aria-labelledby="fontTitle" style="max-width:min(90vw,480px);border-radius:14px">
     <h2 id="fontTitle">混植フォントを保存</h2>
-    <p>使用文字のみを単色で合成します。影や色は含みません。書体名に対応するファイルを選んでください。</p>
+    <p>本文と追加文字を単色で合成します。影や色は含みません。書体名に対応するファイルを選んでください。</p>
     <form id="fontForm">
       <div id="fontSources"></div>
       <p>選んだ書体と字形をこの端末の API に送ります。改変が許可された信頼できる書体を使用してください。</p>

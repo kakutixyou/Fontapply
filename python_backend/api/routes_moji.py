@@ -26,8 +26,8 @@ async def export_font(request: Request, fmt: Literal["ttf", "otf"]):
     try:
         async with request.form(max_files=16, max_fields=1, max_part_size=2**21) as form:
             mapping = json.loads(form["mapping"])
-            if not isinstance(mapping, dict) or not 1 <= len(mapping) <= 80:
-                raise ValueError("1〜80文字に対応しています。")
+            if not isinstance(mapping, dict) or not 1 <= len(mapping) <= 1024:
+                raise ValueError("1〜1024文字に対応しています。")
             names = list(dict.fromkeys(v for v in mapping.values() if isinstance(v, str)))
             files = form.getlist("source")
             if len(names) != len(files) or not all(isinstance(f, UploadFile) for f in files):

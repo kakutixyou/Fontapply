@@ -462,7 +462,23 @@ function fontManifest() {
       { em: outlineData.metrics.units_per_em, width: glyph.width, contours: glyph.contours },
     ]),
   );
-  for (const { char, font, ruleIndex } of compose(doc).chars) {
+  // Keep positional and percentage assignments in the preview intact.
+  const current = compose(doc).chars;
+  const seen = new Set(current.map(c => c.char));
+  const extra = new Set();
+  for (const box of $("fontRanges").querySelectorAll("input:checked")) {
+    const [first, last, ...symbols] = [...box.value];
+    for (let code = first.codePointAt(0); code <= last.codePointAt(0); code++)
+      extra.add(String.fromCodePoint(code));
+    for (const symbol of symbols) extra.add(symbol);
+  }
+  for (const char of splitText($("extraGlyphs").value)) extra.add(char);
+  const text = [...extra].filter(char => !seen.has(char)).join("");
+  const rules = doc.rules.map(rule =>
+    (rule.start ?? 1) > 1 || rule.end ? { ...rule, rate: 0 } : rule
+  );
+  const added = compose({ ...doc, rules, text }).chars;
+  for (const { char, font, ruleIndex } of [...current, ...added]) {
     if ([...char].length !== 1)
       throw Error("複数の文字コードを含む字形には対応していません。");
     const value = shapeFor(doc, char, ruleIndex) ? shapes.get(char) : font;
