@@ -365,9 +365,11 @@ function validGraph(g) {
   if (g === undefined) return true;
   if (!Array.isArray(g?.nodes) || g.nodes.length > 12) return false;
   const port = n => Number.isInteger(n) && n >= 0 && n <= g.nodes.length;
-  if (!port(g.output)) return false;
+  if (!port(g.output) || (g.free !== undefined && typeof g.free !== "boolean")) return false;
   for (const node of g.nodes) {
     if (!node || typeof node.op !== "string" || !Object.hasOwn(geometryOps, node.op)) return false;
+    if (node.pos !== undefined && (!Array.isArray(node.pos) || node.pos.length !== 2 ||
+        !node.pos.every((v, i) => Number.isInteger(v) && v >= 0 && v <= (i ? 424 : 450)))) return false;
     const [, min, max] = geometryOps[node.op];
     if (!port(node.input) || !Number.isInteger(node.value) ||
         node.value < min || node.value > max) return false;

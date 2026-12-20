@@ -65,3 +65,32 @@ class GraphTests(unittest.TestCase):
         page.press('[data-from="2"]', "Enter")
         page.press('[data-to="3"]', "Enter")
         self.assertEqual(page.input_value('[aria-label="ノード出力"]'), "2")
+
+    def test_free_layout(self):
+        page = self.tab()
+        for _ in range(2):
+            page.get_by_text("＋ ノード追加", exact=True).click()
+        original = page.evaluate("$('stage').toDataURL()")
+        page.get_by_text("自由配置", exact=True).click()
+        grip = page.locator(".grip").first
+        page.locator(".wires").scroll_into_view_if_needed()
+        box = grip.bounding_box()
+        x, y = box["x"]+40, box["y"]+15
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x+20, y+50, steps=5)
+        page.mouse.up()
+        grip.press("Shift+ArrowRight")
+        pos = "doc.layers[index].graph.nodes[0].pos"
+        self.assertEqual(page.evaluate(pos), [44, 118])
+        self.assertTrue(page.evaluate("$('stage').toDataURL()") == original)
+        page.drag_and_drop('[data-from="0"]', '[data-to="2"]')
+        self.assertEqual(page.input_value('[aria-label="入力元 2"]'), "0")
+        self.action(page, "persist", "保存しました")
+        page.get_by_text("整列", exact=True).click()
+        self.assertIsNone(page.evaluate(pos))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.click("#resume")
+        page.wait_for_function(pos + "?.[0] === 44")
+        self.assertTrue(page.locator(".wires.free").is_visible())
+        self.assertEqual(page.evaluate(pos), [44, 118])

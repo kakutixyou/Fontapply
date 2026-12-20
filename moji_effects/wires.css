@@ -35,3 +35,14 @@
 .wires path {fill:none; stroke:#a69dbc; stroke-width:2; vector-effect:non-scaling-stroke}
 .wires path[data-live] {stroke:#6841db; stroke-width:3}
 .wires path.preview {stroke:#008773; stroke-dasharray:5 3}
+.wires.free {display:block;width:620px;height:468px}
+.wireCard {
+  position:absolute;width:170px;height:44px;
+  border-radius:9px;background:white;box-shadow:0 2px 9px #30227424;
+}
+.wireCard:focus-within {z-index:2}
+.wireCard button {position:absolute;top:3px;padding:0 4px}
+.wireCard .grip {left:32px;width:106px;cursor:move;touch-action:none;border:0}
+.wireCard [data-from] {right:2px;min-width:28px;text-align:center}
+.wireCard [data-to] {left:2px;min-width:28px;text-align:center}
+.wireCard button:only-child {width:166px}
