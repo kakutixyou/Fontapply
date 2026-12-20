@@ -76,7 +76,7 @@ function select(parent, map, obj, key, title) {
   node.setAttribute("aria-label", title);
   options(node, map, obj[key]);
   node.onchange = () => {
-    obj[key] = node.value;
+    obj[key] = typeof obj[key] === "number" ? Number(node.value) : node.value;
     commit();
   };
 }
@@ -216,6 +216,7 @@ function settings(l) {
       commit();
     });
   guide(l);
+  editGraph(l);
 }
 function ui() {
   index = Math.min(index, doc.layers.length - 1);
@@ -502,6 +503,7 @@ function validate(d) {
       32,
       (l) =>
         known(types, l.type) &&
+        validGraph(l.graph) &&
         str(l.name) &&
         str(l.symbol) &&
         typeof l.visible === "boolean" &&
@@ -536,3 +538,56 @@ $("open").onchange = async (e) => {
     e.target.value = "";
   }
 };
+
+function editGraph(layer) {
+  const panel = $("graphEditor");
+  panel.replaceChildren();
+  const graph = layer.graph ?? { nodes: [], output: 0 };
+  const nodes = graph.nodes;
+  const ports = { 0: "元の層" };
+  nodes.forEach((n, i) => ports[i + 1] = (i + 1) + " " + geometryOps[n.op][0]);
+  el(panel, "h2", "接続を編集 ・ " + layer.name);
+  el(panel, "small", "入力元を選んでつなぎます。出力につながった部品だけが描画されます。");
+  const addRow = row(panel);
+  const kind = el(addRow, "select");
+  kind.id = "geometryKind";
+  kind.setAttribute("aria-label", "ノードの種類");
+  options(kind, Object.fromEntries(Object.entries(geometryOps).map(([k, v]) => [k, v[0]])),
+          panel.dataset.kind || "x");
+  kind.onchange = () => panel.dataset.kind = kind.value;
+  button(addRow, "＋ ノード追加", () => {
+    const op = kind.value;
+    layer.graph = graph;
+    graph.output = nodes.push({ op, input: graph.output, value: geometryOps[op][3] });
+    commit();
+  }).disabled = nodes.length >= 12;
+  nodes.forEach((n, i) => {
+    const id = i + 1;
+    const block = el(panel, "article");
+    const line = row(block, ports[id] + " ← ");
+    const allowed = { ...ports };
+    for (let p = 1; p <= nodes.length; p++) {
+      if (geometryPath({ nodes, output: p }).includes(id)) delete allowed[p];
+    }
+    select(line, allowed, n, "input", "入力元 " + id);
+    button(line, "削除", () => {
+      const remap = p => {
+        const source = p === id ? n.input : p;
+        return source > id ? source - 1 : source;
+      };
+      nodes.splice(i, 1);
+      for (const other of nodes) other.input = remap(other.input);
+      graph.output = remap(graph.output);
+      if (!nodes.length) delete layer.graph;
+      commit();
+    });
+    const [, min, max, , hint] = geometryOps[n.op];
+    field(block, "値 " + id, n, "value", "number", min, max);
+    el(block, "small", hint);
+  });
+  if (nodes.length) {
+    select(row(panel, "出力 ← "), ports, graph, "output", "ノード出力");
+    const route = geometryPath(graph).reverse().map(id => ports[id]);
+    el(panel, "p", ["元の層", ...route, "出力"].join(" → "));
+  }
+}

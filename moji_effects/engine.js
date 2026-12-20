@@ -273,6 +273,7 @@ function render(ctx, doc, t) {
     const run = chars.slice(l.start - 1, l.end || undefined);
     if (!l.visible || !run.length) continue;
     ctx.save();
+    applyGeometry(ctx, l.graph, t);
     ctx.translate(l.x, l.y);
     ctx.globalAlpha = l.opacity / 100;
     ctx.lineJoin = "round";
@@ -348,4 +349,58 @@ function drawChar(ctx, c, y, scale, edge) {
   );
   if (edge) ctx.stroke(path);
   else ctx.fill(path);
+}
+
+// A layer's input is port zero. Positive ports refer to node positions (1-based).
+const geometryOps = {
+  x: ["横移動", -800, 800, 100, "横方向の距離（px）。負の値で左へ移動します。"],
+  y: ["縦移動", -450, 450, -80, "縦方向の距離（px）。負の値で上へ移動します。"],
+  rotate: ["回転", -360, 360, 15, "画面中央を軸に回転します（度）。移動との順番で軌道が変わります。"],
+  scale: ["拡大縮小", 10, 200, 120, "中央を基準に大きさを変えます。100％で等倍です。"],
+  wave: ["上下に揺らす", -400, 400, 60, "再生中に指定した振幅（px）で一往復します。"],
+  spin: ["回転アニメ", -1080, 1080, 360, "再生が一周する間に回す角度です。"],
+};
+
+function validGraph(g) {
+  if (g === undefined) return true;
+  if (!Array.isArray(g?.nodes) || g.nodes.length > 12) return false;
+  const port = n => Number.isInteger(n) && n >= 0 && n <= g.nodes.length;
+  if (!port(g.output)) return false;
+  for (const node of g.nodes) {
+    if (!node || typeof node.op !== "string" || !Object.hasOwn(geometryOps, node.op)) return false;
+    const [, min, max] = geometryOps[node.op];
+    if (!port(node.input) || !Number.isInteger(node.value) ||
+        node.value < min || node.value > max) return false;
+  }
+  // Check disconnected branches too, before they can be selected.
+  for (let i = 1; i <= g.nodes.length; i++) {
+    let steps = 0;
+    for (let p = i; p; p = g.nodes[p - 1].input)
+      if (++steps > g.nodes.length) return false;
+  }
+  return true;
+}
+
+function geometryPath(graph) {
+  const path = [];
+  for (let p = graph?.output; p; p = graph.nodes[p - 1].input) path.push(p);
+  return path;
+}
+
+function applyGeometry(ctx, graph, t) {
+  if (!graph?.output) return;
+  ctx.translate(800, 450);
+  // Canvas post-multiplies, so visit the output first.
+  for (const id of geometryPath(graph)) {
+    const { op, value } = graph.nodes[id - 1];
+    switch (op) {
+      case "x": ctx.translate(value, 0); break;
+      case "y": ctx.translate(0, value); break;
+      case "rotate": ctx.rotate(value * Math.PI / 180); break;
+      case "spin": ctx.rotate(value * t * Math.PI / 180); break;
+      case "wave": ctx.translate(0, value * Math.sin(2 * Math.PI * t)); break;
+      case "scale": ctx.scale(value / 100, value / 100); break;
+    }
+  }
+  ctx.translate(-800, -450);
 }

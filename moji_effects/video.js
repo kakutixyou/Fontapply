@@ -68,7 +68,7 @@
     try {
       // Preserve layer order. Cache only the contiguous static background.
       const firstMotion = scene.layers.findIndex(
-        (l) => l.visible && !["edge", "fill", "shadow"].includes(l.type),
+        (l) => l.visible && (geometryPath(l.graph).some(id => ["wave", "spin"].includes(l.graph.nodes[id - 1].op)) || !["edge", "fill", "shadow"].includes(l.type)),
       );
       const cut = firstMotion < 0 ? scene.layers.length : firstMotion;
       const background = canvas.cloneNode();
