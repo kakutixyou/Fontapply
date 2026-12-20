@@ -561,6 +561,7 @@ function editGraph(layer) {
     graph.output = nodes.push({ op, input: graph.output, value: geometryOps[op][3] });
     commit();
   }).disabled = nodes.length >= 12;
+  if (nodes.length) drawWires(panel, layer, ports);
   nodes.forEach((n, i) => {
     const id = i + 1;
     const block = el(panel, "article");

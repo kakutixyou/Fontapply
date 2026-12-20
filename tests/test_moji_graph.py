@@ -43,3 +43,25 @@ class GraphTests(unittest.TestCase):
           bad.layers[index].graph.nodes[1].input = 1;
           return validate(bad);
         }"""))
+
+    def test_drag_click_and_keyboard(self):
+        page = self.tab()
+        add = page.get_by_text("＋ ノード追加", exact=True)
+        add.click()
+        add.click()
+        board = page.locator(".wires")
+        board.scroll_into_view_if_needed()
+        self.assertEqual(board.locator("path[data-live]").count(), 3)
+        before = page.evaluate("snapshot()")
+        page.drag_and_drop('[data-from="2"]', '[data-to="1"]')
+        self.assertEqual(page.evaluate("snapshot()"), before)
+        self.assertIn("循環", page.inner_text("#graphEditor [role=status]"))
+        page.drag_and_drop('[data-from="0"]', '[data-to="2"]')
+        self.assertEqual(page.input_value('[aria-label="入力元 2"]'), "0")
+        self.assertEqual(board.locator("path[data-live]").count(), 2)
+        page.click('[data-from="1"]')
+        page.click('[data-to="3"]')
+        self.assertEqual(page.input_value('[aria-label="ノード出力"]'), "1")
+        page.press('[data-from="2"]', "Enter")
+        page.press('[data-to="3"]', "Enter")
+        self.assertEqual(page.input_value('[aria-label="ノード出力"]'), "2")
