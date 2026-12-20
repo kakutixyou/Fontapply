@@ -44,3 +44,49 @@ class VideoTests(unittest.TestCase):
         page.goto(self.url)
         self.assertTrue(page.is_disabled("#exportWebm"))
         self.assertTrue(page.is_enabled("#png"))
+
+    def test_glyph_motion_in_preview_and_movie(self):
+        page = self.tab()
+        page.evaluate("""doc.base='ゴシック'; doc.text='AAA'; doc.bg='#000000'; doc.rules=[];
+          doc.layers=[layer('fill', '#ffffff')]; index=0; commit()""")
+        for op in ("rock", "pulse", "ripple"):
+            page.select_option("#geometryKind", op)
+            page.get_by_text("＋ ノード追加", exact=True).click()
+            self.assertTrue(page.evaluate("""() => {
+              render(ctx,doc,0);
+              const start = $('stage').toDataURL();
+              render(ctx,doc,.25);
+              return validate(doc) && start !== $('stage').toDataURL();
+            }"""))
+            if op != "ripple":
+                page.click("#undo")
+        centers = page.evaluate("""() => {
+          render(ctx,doc,0);
+          const pixels=ctx.getImageData(0,0,1600,900).data;
+          const heights=[0,0,0], totals=[0,0,0];
+          ctx.font='900 240px sans-serif';
+          const span=ctx.measureText('A').width;
+          for (let i=0; i<pixels.length; i+=4) {
+            if (pixels[i]<100) continue;
+            const j=Math.floor((i/4%1600-800)/span+1.5);
+            if (j>=0 && j<3) {
+              heights[j]+=Math.floor(i/6400);
+              totals[j]++;
+            }
+          }
+          return heights.map((h,i)=>h/totals[i]);
+        }""")
+        self.assertAlmostEqual(centers[0]-centers[2], 72, delta=4)
+        page.fill("#videoSeconds", "2")
+        with page.expect_download(timeout=15000) as result:
+            page.click("#exportWebm")
+        if shutil.which("ffmpeg"):
+            raw = subprocess.check_output([
+                "ffmpeg", "-v", "error", "-i", str(result.value.path()),
+                "-vf", "fps=5,scale=160:90,format=gray", "-f", "rawvideo", "-"
+            ])
+            centers = []
+            for i in range(0, len(raw), 14400):
+                frame = raw[i:i+14400]
+                centers.append(sum((j//160)*v for j, v in enumerate(frame))/sum(frame))
+            self.assertGreater(max(centers)-min(centers), 6)

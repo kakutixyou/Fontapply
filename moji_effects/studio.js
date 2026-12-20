@@ -504,6 +504,8 @@ function validate(d) {
       (l) =>
         known(types, l.type) &&
         validGraph(l.graph) &&
+        (!(["star", "letters", "dot"].includes(l.type)) ||
+          !l.graph?.nodes.some(n => glyphMotion.includes(n.op))) &&
         str(l.name) &&
         str(l.symbol) &&
         typeof l.visible === "boolean" &&
@@ -552,8 +554,11 @@ function editGraph(layer) {
   const kind = el(addRow, "select");
   kind.id = "geometryKind";
   kind.setAttribute("aria-label", "ノードの種類");
-  options(kind, Object.fromEntries(Object.entries(geometryOps).map(([k, v]) => [k, v[0]])),
-          panel.dataset.kind || "x");
+  const particlesOnly = ["star", "letters", "dot"].includes(layer.type);
+  const choices = Object.fromEntries(Object.entries(geometryOps)
+    .filter(([key]) => !particlesOnly || !glyphMotion.includes(key))
+    .map(([key, value]) => [key, value[0]]));
+  options(kind, choices, Object.hasOwn(choices, panel.dataset.kind) ? panel.dataset.kind : "x");
   kind.onchange = () => panel.dataset.kind = kind.value;
   button(addRow, "＋ ノード追加", () => {
     const op = kind.value;

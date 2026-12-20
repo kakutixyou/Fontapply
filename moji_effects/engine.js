@@ -273,8 +273,11 @@ function render(ctx, doc, t) {
     const run = chars.slice(l.start - 1, l.end || undefined);
     if (!l.visible || !run.length) continue;
     ctx.save();
-    applyGeometry(ctx, l.graph, t);
-    ctx.translate(l.x, l.y);
+    const perGlyph = usesGlyphMotion(l);
+    if (!perGlyph) {
+      applyGeometry(ctx, l.graph, t);
+      ctx.translate(l.x, l.y);
+    }
     ctx.globalAlpha = l.opacity / 100;
     ctx.lineJoin = "round";
     ctx.textBaseline = "middle";
@@ -287,6 +290,11 @@ function render(ctx, doc, t) {
       ctx.lineWidth = l.size * scale;
       if (l.type === "shadow") ctx.filter = "blur(" + l.size + "px)";
       run.forEach((c, i) => {
+        if (perGlyph) {
+          ctx.save();
+          applyGeometry(ctx, l.graph, t, c);
+          ctx.translate(l.x, l.y);
+        }
         ctx.font = font(c, 240 * scale);
         if (l.type === "edge") drawChar(ctx, c, 450, scale, true);
         else {
@@ -297,6 +305,7 @@ function render(ctx, doc, t) {
           ctx.globalAlpha = (p * l.opacity) / 100;
           drawChar(ctx, c, 450 + 80 * (1 - p), scale, false);
         }
+        if (perGlyph) ctx.restore();
       });
     }
     ctx.restore();
@@ -352,7 +361,19 @@ function drawChar(ctx, c, y, scale, edge) {
 }
 
 // A layer's input is port zero. Positive ports refer to node positions (1-based).
+const glyphMotion = ["ripple", "rock", "pulse"];
+function usesGlyphMotion(layer) {
+  return geometryPath(layer.graph).some(id => glyphMotion.includes(layer.graph.nodes[id - 1].op));
+}
+function animatedLayer(layer) {
+  return !["edge", "fill", "shadow"].includes(layer.type) ||
+    usesGlyphMotion(layer) ||
+    geometryPath(layer.graph).some(id => ["wave", "spin"].includes(layer.graph.nodes[id - 1].op));
+}
 const geometryOps = {
+  ripple: ["文字の波", -300, 300, 72, "波の高さ（px）。隣の文字が1周の8分の1ずつ遅れて上下します。"],
+  rock: ["文字の首振り", -180, 180, 20, "各文字の中心を軸に左右に傾けます。値は最大角度です。"],
+  pulse: ["文字の鼓動", 0, 90, 25, "各文字を順に拡大縮小します。25なら75％〜125％の間で動きます。"],
   x: ["横移動", -800, 800, 100, "横方向の距離（px）。負の値で左へ移動します。"],
   y: ["縦移動", -450, 450, -80, "縦方向の距離（px）。負の値で上へ移動します。"],
   rotate: ["回転", -360, 360, 15, "画面中央を軸に回転します（度）。移動との順番で軌道が変わります。"],
@@ -389,13 +410,28 @@ function geometryPath(graph) {
   return path;
 }
 
-function applyGeometry(ctx, graph, t) {
+function applyGeometry(ctx, graph, t, glyph) {
   if (!graph?.output) return;
+  // Absolute positions keep separately ranged fill, edge and shadow in sync.
+  const phase = glyph ? Math.sin(2 * Math.PI * (t - glyph.i / 8)) : 0;
+  const center = glyph ? (glyph.x + glyph.right) / 2 - 800 : 0;
   ctx.translate(800, 450);
   // Canvas post-multiplies, so visit the output first.
   for (const id of geometryPath(graph)) {
     const { op, value } = graph.nodes[id - 1];
     switch (op) {
+      case "ripple": ctx.translate(0, value * phase); break;
+      case "rock":
+      case "pulse": {
+        ctx.translate(center, 0);
+        if (op === "rock") ctx.rotate(value * phase * Math.PI / 180);
+        else {
+          const factor = 1 + value * phase / 100;
+          ctx.scale(factor, factor);
+        }
+        ctx.translate(-center, 0);
+        break;
+      }
       case "x": ctx.translate(value, 0); break;
       case "y": ctx.translate(0, value); break;
       case "rotate": ctx.rotate(value * Math.PI / 180); break;
