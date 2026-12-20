@@ -45,6 +45,8 @@ var path_1 = __importDefault(require("path"));
 var font_ipc_1 = require("./ipc/font.ipc");
 var utils_1 = require("./ipc/utils");
 var mainWindow = null;
+const moji = require('./moji-window.cjs');
+
 function createWindow() {
     mainWindow = new electron_1.BrowserWindow({
         width: 1400,
@@ -65,6 +67,7 @@ function createWindow() {
     var startUrl = isDev
         ? 'http://localhost:5173'
         : "file://".concat(path_1.default.join(__dirname, '../dist/renderer/index.html'));
+    moji.installMojiWindow(mainWindow, electron_1.BrowserWindow, electron_1.dialog);
     mainWindow.loadURL(startUrl);
     if (isDev) {
         mainWindow.webContents.openDevTools();
@@ -74,7 +77,7 @@ function createWindow() {
     });
 }
 electron_1.app.on('ready', function () {
-    var backendUrl = process.env.FONT_API_BASE_URL || process.env.WEBFORGE_FONT_API_BASE_URL || 'http://127.0.0.1:8000';
+    var backendUrl = moji.backendUrl();
     try {
         (0, utils_1.initHttpClient)({ baseUrl: backendUrl, timeoutMs: 30000, retries: 2 });
         (0, font_ipc_1.registerFontIpcHandlers)();

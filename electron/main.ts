@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import path from 'path';
 
 // 🚨 修正箇所1: electron-is-dev のインポートを削除
@@ -7,6 +7,8 @@ import { registerFontIpcHandlers } from './ipc/font.ipc';
 import { initHttpClient } from './ipc/utils';
 
 let mainWindow: BrowserWindow | null = null;
+
+const moji = require('./moji-window.cjs');
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -31,6 +33,7 @@ function createWindow() {
     ? 'http://localhost:5173'
     : `file://${path.join(__dirname, '../dist/renderer/index.html')}`;
 
+  moji.installMojiWindow(mainWindow, BrowserWindow, dialog);
   mainWindow.loadURL(startUrl);
 
   if (isDev) {
@@ -43,7 +46,7 @@ function createWindow() {
 }
 
 app.on('ready', () => {
-  const backendUrl = process.env.FONT_API_BASE_URL || process.env.WEBFORGE_FONT_API_BASE_URL || 'http://127.0.0.1:8000';
+  const backendUrl = moji.backendUrl();
 
   try {
     initHttpClient({ baseUrl: backendUrl, timeoutMs: 30_000, retries: 2 });

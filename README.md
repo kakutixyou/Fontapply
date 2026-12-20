@@ -68,3 +68,15 @@ Node.js 22.12 以降の LTS と Python 3.10 以降を使用します。リポジ
 3. FastAPIの `/health` を確認してから、プロジェクト一覧と `GET /api/glyphs/0041` を確認する。
 4. Vite単体で画面を確認し、その後Electronを加えて、プロジェクト作成・グリフ読み込み・終了時の各プロセス停止を確認する。
 5. 最後に、batを何度起動しても多重起動にならず、関係のないPythonプロセスを終了しないことを確認する。
+
+### Electron 開発版での混植
+
+上の手順で FastAPI と Vite を起動したまま、別のターミナルでリポジトリ直下から
+`npx --yes electron@39.8.10 electron/main.js` を実行します。
+接続先を変更する場合は Vite の `VITE_FONT_API_BASE_URL` と Electron の
+`FONT_API_BASE_URL` を同じ値にします。混植リンクはこの接続先の
+`/moji/` に限定し、親画面の preload を持たない専用ウィンドウで開きます。
+作品の保存領域は通常のブラウザーと別です。
+
+画面のある環境では `npx --yes electron@39.8.10 tests/electron-handoff.cjs`
+で、テスト用の一時プロファイルから「最新の字形で開く」と画面遷移制限を確認できます。
