@@ -219,6 +219,7 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
   <small>取得先にない字形は保持します。</small>
 </details>
 <button id="persist">端末に保存</button><button id="resume">端末から復元</button>
+<button id="buildFont">TTF・OTF を保存</button>
 <button id="fontManifest">フォント合成用 JSON（CLI）</button>
 <small role="status" id="notice"></small></div>
 <main>
@@ -300,6 +301,18 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
       <div id="settings"></div>
     </aside>
   </main>
+  <dialog id="fontDialog" aria-labelledby="fontTitle" style="max-width:min(90vw,480px);border-radius:14px">
+    <h2 id="fontTitle">混植フォントを保存</h2>
+    <p>使用文字のみを単色で合成します。影や色は含みません。書体名に対応するファイルを選んでください。</p>
+    <form id="fontForm">
+      <div id="fontSources"></div>
+      <p>選んだ書体と字形をこの端末の API に送ります。改変が許可された信頼できる書体を使用してください。</p>
+      <label>形式 <select id="fontFormat"><option value="ttf">TTF</option><option value="otf">OTF</option></select></label>
+      <button id="saveFont" type="submit">合成して保存</button>
+      <button id="closeFont" type="button">閉じる</button>
+      <p id="fontStatus" role="status"></p>
+    </form>
+  </dialog>
   <dialog id="videoDialog" aria-labelledby="videoHeading">
     <h2 id="videoHeading">動画を書き出しています</h2>
     <p>このタブを表示したままお待ちください。</p>
@@ -309,5 +322,6 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
   <script src="engine.js"></script>
   <script src="studio.js"></script>
 <script src="bridge.js"></script>
+<script src="font-export.js"></script>
   <script src="video.js"></script>
 </html>

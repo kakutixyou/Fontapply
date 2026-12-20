@@ -44,7 +44,7 @@ python python_backend\main.py
 
 Node.js 22.12 以降の LTS と Python 3.10 以降を使用します。リポジトリのルートで二つのターミナルを開きます。
 
-1. 一つ目で `python -m pip install fastapi "pydantic>=2" uvicorn` を実行し、`python -m uvicorn python_backend.main:app --host 127.0.0.1 --port 8000` で API を起動します。
+1. 一つ目で `python -m pip install fastapi "pydantic>=2" uvicorn "fonttools>=4.61" "python-multipart>=0.0.22"` を実行し、`python -m uvicorn python_backend.main:app --host 127.0.0.1 --port 8000` で API を起動します。
 2. 二つ目で `cd frontend`、`npm ci`、`npm run dev` を順に実行します。
 3. [FontStudio](http://localhost:5173/#/font-studio) で制御点を動かして保存し、「最新の字形で開く」で [Moji Studio](moji_effects/README.md) に進みます。プロジェクト別の編集にはダッシュボードから対象を開いてください。
 
