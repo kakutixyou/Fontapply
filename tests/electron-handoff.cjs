@@ -1,5 +1,5 @@
 // Run with Electron after starting Vite and FastAPI (see README).
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, dialog } = require("electron");
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -34,6 +34,58 @@ app.whenReady().then(async () => {
   assert.equal(new URL(editor.getURL()).hash, "#/font-studio");
   assert.equal(child.getURL(), expected);
   assert.equal(BrowserWindow.getAllWindows().length, 2);
+  async function ready(contents) {
+    while (!(await contents.executeJavaScript(
+      "!$('reloadGlyphs').disabled && !$('resume').disabled"
+    ))) await delay(50);
+  }
+  await ready(child);
+  await child.executeJavaScript("$('addRule').click(); $('persist').click()", true);
+  await ready(child);
+  assert.equal(await child.executeJavaScript("$('unsaved').hidden"), true);
+  const saved = await child.executeJavaScript("snapshot()");
+  assert.equal(JSON.parse(saved).rules.length, 1);
+
+  let prompts = 0;
+  dialog.showMessageBoxSync = (owner, options) => {
+    assert.equal(owner, studio);
+    assert.equal(options.defaultId, 0);
+    assert.equal(options.cancelId, 0);
+    return prompts++;
+  };
+  await child.executeJavaScript("$('addRule').click()", true);
+  const veto = once(child, "will-prevent-unload");
+  studio.close();
+  await veto;
+  assert.equal(studio.isDestroyed(), false);
+  assert.equal(await child.executeJavaScript("doc.rules.length"), 2);
+  const closed = once(studio, "closed");
+  studio.close();
+  await closed;
+  assert.equal(prompts, 2);
+
+  // Use a second read-only project URL without creating backend records.
+  const other = new URL(expected);
+  other.searchParams.set("project", "901");
+  const separate = once(app, "browser-window-created");
+  await editor.executeJavaScript(`void window.open(${JSON.stringify(other.href)}, "_blank", "noopener")`, true);
+  const [, isolated] = await separate;
+  await once(isolated.webContents, "did-finish-load");
+  await ready(isolated.webContents);
+  assert.equal(await isolated.webContents.executeJavaScript("slot"), "project-901");
+  assert.equal(await isolated.webContents.executeJavaScript("doc.rules.length"), 0);
+  isolated.destroy();
+
+  const reopened = once(app, "browser-window-created");
+  await editor.executeJavaScript(link + ".click()", true);
+  const [, restored] = await reopened;
+  await once(restored.webContents, "did-finish-load");
+  await ready(restored.webContents);
+  assert.equal(await restored.webContents.executeJavaScript("snapshot()"), saved);
+  const cleanClose = once(restored, "closed");
+  restored.close();
+  await cleanClose;
+  assert.equal(prompts, 2);
   console.log("Electron handoff OK", process.versions.electron, expected);
   app.exit(0);
 }).catch(error => {

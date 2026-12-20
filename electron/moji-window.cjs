@@ -36,6 +36,21 @@ function installMojiWindow(main, BrowserWindow, dialog, base = backendUrl()) {
     });
     studio.webContents.setWindowOpenHandler(deny);
     guard(studio.webContents, target.href);
+    // Electron does not display Chromium's beforeunload confirmation.
+    // Only an explicit discard may override the renderer's veto.
+    studio.webContents.on("will-prevent-unload", event => {
+      const choice = dialog.showMessageBoxSync(studio, {
+        type: "warning",
+        title: "Moji Studio",
+        message: "未保存の変更があります。",
+        detail: "残す場合は編集に戻り、端末への保存が完了してから閉じてください。",
+        buttons: ["編集に戻る", "保存せずに閉じる"],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      if (choice === 1) event.preventDefault();
+    });
     studio.loadURL(target.href).then(() => {
       if (!studio.isDestroyed()) studio.show();
     }).catch(() => {

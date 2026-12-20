@@ -80,3 +80,6 @@ Node.js 22.12 以降の LTS と Python 3.10 以降を使用します。リポジ
 
 画面のある環境では `npx --yes electron@39.8.10 tests/electron-handoff.cjs`
 で、テスト用の一時プロファイルから「最新の字形で開く」と画面遷移制限を確認できます。
+
+Electron の Moji Studio で未保存のまま閉じると、確認画面が開きます。
+Enter または Esc では編集に戻ります。「保存せずに閉じる」を選ぶと最後の端末保存後の変更を破棄します。
