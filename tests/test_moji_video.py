@@ -90,3 +90,38 @@ class VideoTests(unittest.TestCase):
                 frame = raw[i:i+14400]
                 centers.append(sum((j//160)*v for j, v in enumerate(frame))/sum(frame))
             self.assertGreater(max(centers)-min(centers), 6)
+
+    def test_export_options_roundtrip_and_timing(self):
+        page = self.tab()
+        old = page.evaluate("snapshot()")
+        page.click("#fontRanges summary")
+        page.check('#fontRanges input[value="AZ"]')
+        page.fill("#extraGlyphs", "！𠮷")
+        page.fill("#videoSeconds", "8")
+        self.assertTrue(page.is_visible("#unsaved"))
+        page.click("#recipes button:first-child")
+        page.click("#persist")
+        page.wait_for_function("loadedRevision === 1")
+        with page.expect_download() as result:
+            page.click("#save")
+        saved = result.value.path().read_bytes()
+        self.assertEqual(json.loads(saved)["videoSeconds"], 8)
+        page.set_input_files("#open", {"name": "old.json", "mimeType": "application/json",
+                                        "buffer": old.encode()})
+        page.wait_for_function("$('videoSeconds').value === '4'")
+        self.assertFalse(page.is_checked('#fontRanges input[value="AZ"]'))
+        self.assertEqual(page.input_value("#extraGlyphs"), "")
+        page.once("dialog", lambda d: d.accept())
+        page.click("#resume")
+        page.wait_for_function("$('videoSeconds').value === '8'")
+        self.assertTrue(page.is_checked('#fontRanges input[value="AZ"]'))
+        self.assertEqual(page.input_value("#extraGlyphs"), "！𠮷")
+        self.assertEqual(page.evaluate("""() => {
+            $('time').value = 0;
+            $('play').click();
+            animate(last + 2000);
+            $('play').click();
+            return $('time').valueAsNumber;
+        }"""), 250)
+        self.assertFalse(page.evaluate("validate({...doc, videoSeconds: 0})"))
+        self.assertFalse(page.evaluate("validate({...doc, exportRanges: ['invalid']})"))

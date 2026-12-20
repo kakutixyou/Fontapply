@@ -231,7 +231,7 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
     <label><input type="checkbox" value="09">0〜9</label>
     <label>追加文字<input type="text" id="extraGlyphs" maxlength="512" placeholder="例　。、！？"></label>
   </div>
-  <small>今回のフォントと合成用 JSON に追加します。追加分には位置指定のない混植ルールを適用します。</small>
+  <small>選択は作品に保存されます。追加分には位置指定のない混植ルールを適用します。</small>
 </details>
 <button id="buildFont">TTF・OTF を保存</button>
 <button id="fontManifest">フォント合成用 JSON（CLI）</button>
@@ -281,7 +281,7 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
       </div>
       <article>
         <h2>動画の書き出し</h2>
-        <div class="row"><label>1周の秒数 <input id="videoSeconds" type="number" min="1" max="30" value="4" required></label>
+        <div class="row"><label>再生と動画の秒数 <input id="videoSeconds" type="number" min="1" max="30" value="4" required></label>
         <button id="exportWebm">WebM を保存</button></div>
         <small id="videoStatus" role="status">1600 × 900 ・ 背景色あり ・ 音声なし</small>
       </article>

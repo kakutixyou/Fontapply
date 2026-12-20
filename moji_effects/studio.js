@@ -218,7 +218,28 @@ function settings(l) {
   guide(l);
   editGraph(l);
 }
+const rangeBoxes = [...$("fontRanges").querySelectorAll('input[type="checkbox"]')];
+for (const box of rangeBoxes) box.onchange = () => {
+  doc.exportRanges = rangeBoxes.filter(b => b.checked).map(b => b.value);
+  commit(false);
+};
+$("extraGlyphs").oninput = e => {
+  doc.extraGlyphs = e.target.value;
+  commit(false);
+};
+$("videoSeconds").oninput = e => {
+  if (!e.target.validity.valid) return;
+  doc.videoSeconds = e.target.valueAsNumber;
+  commit(false);
+};
+$("videoSeconds").onblur = e => {
+  if (!e.target.validity.valid) e.target.value = doc.videoSeconds ?? 4;
+};
+
 function ui() {
+  for (const box of rangeBoxes) box.checked = !!doc.exportRanges?.includes(box.value);
+  $("extraGlyphs").value = doc.extraGlyphs ?? "";
+  $("videoSeconds").value = doc.videoSeconds ?? 4;
   index = Math.min(index, doc.layers.length - 1);
   $("copy").value = doc.text;
   $("bg").value = doc.bg;
@@ -369,14 +390,18 @@ for (const key in recipes)
       next.base = doc.base;
       next.rules = structuredClone(doc.rules);
     }
-    doc = { ...next, useOutlines: !!doc.useOutlines };
+    const { exportRanges, extraGlyphs, videoSeconds } = doc;
+    doc = { ...next, useOutlines: !!doc.useOutlines, exportRanges, extraGlyphs, videoSeconds };
     index = 2;
     commit();
   });
+// Keep fractional progress instead of rounding every update to the slider step.
+let previewFrame = 0;
 function animate(now) {
   if (!playing) return;
   if (now - last >= 32) {
-    $("time").value = (+$("time").value + (now - last) / 4) % 1001;
+    previewFrame = (previewFrame + (now - last) / (doc.videoSeconds ?? 4)) % 1000;
+    $("time").value = previewFrame;
     last = now;
     render(ctx, previewDocument(), +$("time").value / 1000);
   }
@@ -386,11 +411,16 @@ $("play").onclick = () => {
   playing = !playing;
   $("play").textContent = playing ? "Ⅱ 停止" : "▶ 再生";
   if (playing) {
+    previewFrame = +$("time").value;
     last = performance.now();
     requestAnimationFrame(animate);
   }
 };
-$("time").oninput = draw;
+$("time").oninput = () => {
+  previewFrame = +$("time").value;
+  last = performance.now();
+  draw();
+};
 function download(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -477,6 +507,11 @@ function validate(d) {
   const known = (obj, key) => str(key) && Object.hasOwn(obj, key);
   return (
     d?.version === 1 &&
+    (d.videoSeconds === undefined || num(d.videoSeconds, 1, 30)) &&
+    (d.extraGlyphs === undefined || (typeof d.extraGlyphs === "string" &&
+      d.extraGlyphs.length <= 512 && !/[\r\n]/.test(d.extraGlyphs))) &&
+    (d.exportRanges === undefined || list(d.exportRanges, 0, rangeBoxes.length,
+      value => rangeBoxes.some(box => box.value === value))) &&
     (d.useOutlines === undefined || typeof d.useOutlines === "boolean") &&
     str(d.text) &&
     d.text.length <= 80 &&
