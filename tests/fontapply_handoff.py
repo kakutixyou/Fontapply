@@ -12,6 +12,10 @@ from pathlib import Path
 import uvicorn
 from fastapi.staticfiles import StaticFiles
 from playwright.sync_api import sync_playwright
+from fontTools.ttLib import TTFont
+from fontTools.pens.recordingPen import RecordingPen
+from tests.test_moji_font import shape
+from python_backend.services.moji_font import build_font
 
 from python_backend import main
 from python_backend.api import routes_font_generator, routes_projects
@@ -69,10 +73,40 @@ def verify(origin):
         with page.expect_popup() as popup:
             page.get_by_text("最新の字形で開く").click()
         tab = popup.value
+        tab.wait_for_load_state("domcontentloaded")
         tab.wait_for_function("savedShapes.has('A')")
         assert f"project={project}&" in tab.url
         shared = page.request.get(origin + "/api/glyphs/saved/outlines").json()
         assert shared["glyphs"] == {}
+        tab.fill("#copy", "AB")
+        tab.set_input_files("#font", {
+            "name": "test.ttf", "mimeType": "font/ttf",
+            "buffer": build_font({"B": shape(1200)}, {}, "ttf"),
+        })
+        tab.wait_for_function("doc.base.startsWith('File ')")
+        tab.click("#buildFont")
+        assert tab.locator("#fontSources input").count() == 0
+        assert tab.locator("#fontSources details p").all_text_contents() == ["A", "B"]
+        data = page.request.get(origin + f"/api/glyphs/saved/outlines?project_id={project}").json()
+        em = data["metrics"]["units_per_em"]
+        edited = data["glyphs"]["0041"]
+        point = edited["contours"][0]["points"][0]
+        anchor = point.get("pos", point)
+        expected = tuple(round(anchor[k] * 1000 / em) for k in ("x", "y"))
+        for fmt in ("ttf", "otf"):
+            tab.select_option("#fontFormat", fmt)
+            with tab.expect_download(timeout=6000) as result:
+                tab.click("#saveFont")
+            with TTFont(result.value.path()) as output:
+                cmap = output.getBestCmap()
+                assert set(cmap) == {65, 66}
+                assert output["hmtx"][cmap[66]][0] == 600
+                assert output["hmtx"][cmap[65]][0] == round(edited["width"] * 1000 / em)
+                pen = RecordingPen()
+                output.getGlyphSet()[cmap[65]].draw(pen)
+                assert expected in [pt for _, pts in pen.value for pt in pts], expected
+                print(fmt, "edited A", expected, "B advance 600")
+        tab.click("#closeFont")
         tab.fill("#copy", "ABC東京")
         tab.click("#addRule")
         assert tab.is_hidden("#layerPng")
@@ -103,6 +137,7 @@ def verify(origin):
         with page.expect_popup() as popup:
             page.get_by_text("混植を編集・作品を再開").click()
         tab = popup.value
+        tab.wait_for_load_state("domcontentloaded")
         tab.wait_for_function("loadedRevision === 1")
         assert tab.input_value("#copy") == "ABC東京"
         assert tab.evaluate("doc.rules.length === 1 && savedShapes.has('A')")

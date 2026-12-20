@@ -21,6 +21,22 @@
     if (names.size > 16) return notice("書体を16種類以内にしてください。");
     const fields = $("fontSources");
     fields.replaceChildren();
+    const groups = new Map();
+    for (const [char, source] of Object.entries(map)) {
+      const key = typeof source === "string" ? source : null;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(char === " " ? "␣" : char);
+    }
+    function breakdown(key) {
+      const chars = groups.get(key);
+      const details = el(fields, "details");
+      el(details, "summary", (key === null ? "Fontapply 保存字形" : "収録文字") + " ・ " + chars.length + " 字");
+      const text = el(details, "p", chars.join(" "));
+      text.style.overflowWrap = "anywhere";
+      text.style.maxHeight = "8em";
+      text.style.overflow = "auto";
+    }
+    if (groups.has(null)) breakdown(null);
     const files = [];
     for (const name of names) {
       const label = document.createElement("label");
@@ -39,6 +55,7 @@
         files.push(() => input.files[0]);
       }
       fields.append(label);
+      breakdown(name);
     }
     status.textContent = Object.keys(map).length + " 文字";
     $("fontForm").onsubmit = async event => {
