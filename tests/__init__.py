@@ -1,0 +1,1 @@
+"""Fontapply integration tests."""

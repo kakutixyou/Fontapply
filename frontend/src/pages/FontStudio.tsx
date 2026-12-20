@@ -1,6 +1,7 @@
 // webforge-ai-desktop/frontend/src/pages/FontStudio.tsx
 
 import React, { useEffect } from 'react';
+import { MojiHandoff } from './MojiHandoff';
 import { useParams } from 'react-router-dom';
 import { CharacterGrid } from '@/components/font/CharacterGrid';
 import { GlyphEditor } from '@/components/font/GlyphEditor';
@@ -37,6 +38,7 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
   // 本物の fontStore.ts からデータを引っ張ってくる
   const {
     currentGlyph,
+    isDirty,
     fontMetrics,
     movePoint,
     moveHandle,
@@ -101,6 +103,11 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
 
   return (
     <div className="wf-fontstudio">
+      <MojiHandoff
+        projectId={projectId}
+        character={selectedProjectId === projectId ? selectedChar : null}
+        isDirty={isDirty}
+      />
       <div className="wf-fontstudio__canvas-area">
 
         {/* ── ローディング ── */}
@@ -124,7 +131,7 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
               <button
                 className="wf-fontstudio__error-retry"
                 onClick={() => selectedUnicode &&
-                  selectGlyph(selectedUnicode, String.fromCodePoint(parseInt(selectedUnicode, 16)))
+                  selectGlyph(selectedUnicode, String.fromCodePoint(parseInt(selectedUnicode, 16)), projectId)
                 }
               >
                 Retry
@@ -133,7 +140,7 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
               <button
                 className="wf-fontstudio__error-retry"
                 style={{ backgroundColor: '#c09b4e', color: '#1a1a1a' }}
-                onClick={() => selectGlyph('0041', 'A')}
+                onClick={() => selectGlyph('0041', 'A', projectId)}
               >
                 Go back to 'A'
               </button>
@@ -171,7 +178,7 @@ export const FontStudio: React.FC<FontStudioProps> = ({ mode, selectedGlyph }) =
               // ✨ MOCK_META を SAFE_MOCK_META に変更
               glyphMeta={glyphMetaCache.size > 0 ? glyphMetaCache : SAFE_MOCK_META}
               selectedUnicode={selectedUnicode}
-              onSelect={selectGlyph}
+              onSelect={(unicode, char) => selectGlyph(unicode, char, projectId)}
             />
           </div>
         )}

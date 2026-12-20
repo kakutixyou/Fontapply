@@ -1,0 +1,48 @@
+.wires {
+  display: grid;
+  grid-template-columns: 36% 28% 36%;
+  position: relative;
+  grid-auto-rows: 48px;
+  align-items: center;
+  background: radial-gradient(#dcd6f3 1px, transparent 1px) 0 0 / 12px 12px #f6f4ff;
+  margin: 12px 0;
+  border-radius: 12px;
+}
+.wires button {
+  height: 38px;
+  font-size: 13px;
+  border-color: #c9c2df;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+.wires [data-from] {
+  grid-column: 1;
+  text-align: right;
+  touch-action: none;
+  cursor: crosshair;
+}
+.wires [data-to] {grid-column: 3; text-align: left}
+.wires [data-from]::after {content: "  ●"; color: #6841db}
+.wires [data-to]::before {content: "○  "; color: #6841db}
+.wires button[data-live] {border-color: #6841db; font-weight: bold}
+.wires button[aria-pressed=true], .wires button:focus-visible {
+  background: #dfd6ff;
+  outline: 2px solid #6841db;
+}
+.wires svg {position:absolute; inset:0; pointer-events:none; width:100%; height:100%}
+.wires path {fill:none; stroke:#a69dbc; stroke-width:2; vector-effect:non-scaling-stroke}
+.wires path[data-live] {stroke:#6841db; stroke-width:3}
+.wires path.preview {stroke:#008773; stroke-dasharray:5 3}
+.wires.free {display:block;width:620px;height:468px}
+.wireCard {
+  position:absolute;width:170px;height:44px;
+  border-radius:9px;background:white;box-shadow:0 2px 9px #30227424;
+}
+.wireCard:focus-within {z-index:2}
+.wireCard button {position:absolute;top:3px;padding:0 4px}
+.wireCard .grip {left:32px;width:106px;cursor:move;touch-action:none;border:0}
+.wireCard [data-from] {right:2px;min-width:28px;text-align:center}
+.wireCard [data-to] {left:2px;min-width:28px;text-align:center}
+.wireCard button:only-child {width:166px}

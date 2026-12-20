@@ -41,23 +41,42 @@ function random(i) {
   const v = Math.sin(i * 317.147 + 5) * 42317;
   return v - Math.floor(v);
 }
+// DOM input selections use UTF-16 offsets. Rules use 1-based grapheme positions.
+function ruleRange(text, start, end) {
+  if (start >= end) return null;
+  let first,
+    last,
+    position = 0;
+  for (const { segment, index } of segmenter.segment(text)) {
+    position++;
+    if (index >= end) break;
+    if (index + segment.length > start) {
+      first ??= position;
+      last = position;
+    }
+  }
+  return first ? { start: first, end: last } : null;
+}
 function compose(doc) {
   const chars = splitText(doc.text).map((char, i) => ({
     char,
     i,
     font: doc.base,
   }));
-  const totals = doc.rules.map((r) => {
-    const targets = chars.filter(({ char }) =>
-      r.group === "custom"
-        ? r.chars.includes(char)
-        : patterns[r.group].test(char),
-    );
+  const totals = doc.rules.map((r, ruleIndex) => {
+    const custom = r.group === "custom" ? new Set(splitText(r.chars)) : null;
+    const targets = chars.filter(({ char, i }) => {
+      if (i + 1 < (r.start ?? 1) || (r.end && i + 1 > r.end)) return false;
+      return custom ? custom.has(char) : patterns[r.group].test(char);
+    });
     const n = Math.round((targets.length * r.rate) / 100);
     targets
       .sort((a, b) => random(a.i) - random(b.i))
       .slice(0, n)
-      .forEach((c) => (c.font = r.font));
+      .forEach((c) => {
+        c.font = r.font;
+        c.ruleIndex = ruleIndex;
+      });
     return n + "/" + targets.length;
   });
   return { chars, totals };
@@ -237,7 +256,10 @@ function render(ctx, doc, t) {
   let width = 0;
   for (const c of chars) {
     ctx.font = font(c, 240);
-    c.width = ctx.measureText(c.char).width;
+    c.shape = shapeFor(doc, c.char, c.ruleIndex);
+    c.width = c.shape
+      ? (240 * c.shape.width) / c.shape.em
+      : ctx.measureText(c.char).width;
     width += c.width;
   }
   const scale = Math.min(1, 1360 / Math.max(1, width));
@@ -251,7 +273,11 @@ function render(ctx, doc, t) {
     const run = chars.slice(l.start - 1, l.end || undefined);
     if (!l.visible || !run.length) continue;
     ctx.save();
-    ctx.translate(l.x, l.y);
+    const perGlyph = usesGlyphMotion(l);
+    if (!perGlyph) {
+      applyGeometry(ctx, l.graph, t);
+      ctx.translate(l.x, l.y);
+    }
     ctx.globalAlpha = l.opacity / 100;
     ctx.lineJoin = "round";
     ctx.textBaseline = "middle";
@@ -264,18 +290,155 @@ function render(ctx, doc, t) {
       ctx.lineWidth = l.size * scale;
       if (l.type === "shadow") ctx.filter = "blur(" + l.size + "px)";
       run.forEach((c, i) => {
+        if (perGlyph) {
+          ctx.save();
+          applyGeometry(ctx, l.graph, t, c);
+          ctx.translate(l.x, l.y);
+        }
         ctx.font = font(c, 240 * scale);
-        if (l.type === "edge") ctx.strokeText(c.char, c.x, 450);
+        if (l.type === "edge") drawChar(ctx, c, 450, scale, true);
         else {
           const p =
             l.type === "reveal"
               ? Math.min(1, Math.max(0, t * (run.length + 1) - i))
               : 1;
           ctx.globalAlpha = (p * l.opacity) / 100;
-          ctx.fillText(c.char, c.x, 450 + 80 * (1 - p));
+          drawChar(ctx, c, 450 + 80 * (1 - p), scale, false);
         }
+        if (perGlyph) ctx.restore();
       });
     }
     ctx.restore();
   }
+}
+
+// Only project overrides replace system font glyphs. Coordinates are absolute,
+// y-up and in design units. Both editor and generator point formats are stored.
+const savedShapes = new Map();
+function shapeFor(doc, char, ruleIndex) {
+  // Only the winning rule may bypass a project outline at this position.
+  if (ruleIndex !== undefined && doc.rules[ruleIndex].preferFont)
+    return undefined;
+  return doc.useOutlines ? savedShapes.get(char) : undefined;
+}
+function outlinePath(g) {
+  const path = new Path2D();
+  for (const contour of g.contours) {
+    const pts = contour.points;
+    if (!pts.length) continue;
+    const first = pts[0].pos ?? pts[0];
+    path.moveTo(first.x, first.y);
+    for (let i = 1; i < pts.length + Number(contour.closed); i++) {
+      const a = pts[i - 1],
+        b = pts[i % pts.length],
+        q = b.pos ?? b;
+      const out = a.handleOut ?? a.handle_out,
+        inc = b.handleIn ?? b.handle_in;
+      if (out || inc) {
+        const u = out ?? a.pos ?? a,
+          v = inc ?? q;
+        path.bezierCurveTo(u.x, u.y, v.x, v.y, q.x, q.y);
+      } else path.lineTo(q.x, q.y);
+    }
+    if (contour.closed) path.closePath();
+  }
+  return path;
+}
+function drawChar(ctx, c, y, scale, edge) {
+  if (!c.shape) {
+    if (edge) ctx.strokeText(c.char, c.x, y);
+    else ctx.fillText(c.char, c.x, y);
+    return;
+  }
+  const path = new Path2D(),
+    k = (240 * scale) / c.shape.em;
+  path.addPath(
+    c.shape.path,
+    new DOMMatrix([k, 0, 0, -k, c.x, y + (c.shape.cap * k) / 2]),
+  );
+  if (edge) ctx.stroke(path);
+  else ctx.fill(path);
+}
+
+// A layer's input is port zero. Positive ports refer to node positions (1-based).
+const glyphMotion = ["ripple", "rock", "pulse"];
+function usesGlyphMotion(layer) {
+  return geometryPath(layer.graph).some(id => glyphMotion.includes(layer.graph.nodes[id - 1].op));
+}
+function animatedLayer(layer) {
+  return !["edge", "fill", "shadow"].includes(layer.type) ||
+    usesGlyphMotion(layer) ||
+    geometryPath(layer.graph).some(id => ["wave", "spin"].includes(layer.graph.nodes[id - 1].op));
+}
+const geometryOps = {
+  ripple: ["文字の波", -300, 300, 72, "波の高さ（px）。隣の文字が1周の8分の1ずつ遅れて上下します。"],
+  rock: ["文字の首振り", -180, 180, 20, "各文字の中心を軸に左右に傾けます。値は最大角度です。"],
+  pulse: ["文字の鼓動", 0, 90, 25, "各文字を順に拡大縮小します。25なら75％〜125％の間で動きます。"],
+  x: ["横移動", -800, 800, 100, "横方向の距離（px）。負の値で左へ移動します。"],
+  y: ["縦移動", -450, 450, -80, "縦方向の距離（px）。負の値で上へ移動します。"],
+  rotate: ["回転", -360, 360, 15, "画面中央を軸に回転します（度）。移動との順番で軌道が変わります。"],
+  scale: ["拡大縮小", 10, 200, 120, "中央を基準に大きさを変えます。100％で等倍です。"],
+  wave: ["上下に揺らす", -400, 400, 60, "再生中に指定した振幅（px）で一往復します。"],
+  spin: ["回転アニメ", -1080, 1080, 360, "再生が一周する間に回す角度です。"],
+};
+
+function validGraph(g) {
+  if (g === undefined) return true;
+  if (!Array.isArray(g?.nodes) || g.nodes.length > 12) return false;
+  const port = n => Number.isInteger(n) && n >= 0 && n <= g.nodes.length;
+  if (!port(g.output) || (g.free !== undefined && typeof g.free !== "boolean")) return false;
+  for (const node of g.nodes) {
+    if (!node || typeof node.op !== "string" || !Object.hasOwn(geometryOps, node.op)) return false;
+    if (node.pos !== undefined && (!Array.isArray(node.pos) || node.pos.length !== 2 ||
+        !node.pos.every((v, i) => Number.isInteger(v) && v >= 0 && v <= (i ? 424 : 450)))) return false;
+    const [, min, max] = geometryOps[node.op];
+    if (!port(node.input) || !Number.isInteger(node.value) ||
+        node.value < min || node.value > max) return false;
+  }
+  // Check disconnected branches too, before they can be selected.
+  for (let i = 1; i <= g.nodes.length; i++) {
+    let steps = 0;
+    for (let p = i; p; p = g.nodes[p - 1].input)
+      if (++steps > g.nodes.length) return false;
+  }
+  return true;
+}
+
+function geometryPath(graph) {
+  const path = [];
+  for (let p = graph?.output; p; p = graph.nodes[p - 1].input) path.push(p);
+  return path;
+}
+
+function applyGeometry(ctx, graph, t, glyph) {
+  if (!graph?.output) return;
+  // Absolute positions keep separately ranged fill, edge and shadow in sync.
+  const phase = glyph ? Math.sin(2 * Math.PI * (t - glyph.i / 8)) : 0;
+  const center = glyph ? (glyph.x + glyph.right) / 2 - 800 : 0;
+  ctx.translate(800, 450);
+  // Canvas post-multiplies, so visit the output first.
+  for (const id of geometryPath(graph)) {
+    const { op, value } = graph.nodes[id - 1];
+    switch (op) {
+      case "ripple": ctx.translate(0, value * phase); break;
+      case "rock":
+      case "pulse": {
+        ctx.translate(center, 0);
+        if (op === "rock") ctx.rotate(value * phase * Math.PI / 180);
+        else {
+          const factor = 1 + value * phase / 100;
+          ctx.scale(factor, factor);
+        }
+        ctx.translate(-center, 0);
+        break;
+      }
+      case "x": ctx.translate(value, 0); break;
+      case "y": ctx.translate(0, value); break;
+      case "rotate": ctx.rotate(value * Math.PI / 180); break;
+      case "spin": ctx.rotate(value * t * Math.PI / 180); break;
+      case "wave": ctx.translate(0, value * Math.sin(2 * Math.PI * t)); break;
+      case "scale": ctx.scale(value / 100, value / 100); break;
+    }
+  }
+  ctx.translate(-800, -450);
 }

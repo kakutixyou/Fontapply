@@ -198,10 +198,10 @@ export const BezierLayer: React.FC<BezierLayerProps> = ({
 
                   {sel && (
                     isSmooth
-                      ? <circle cx={pc.x} cy={pc.y} r={SMOOTH_RADIUS + 4}
+                      ? <circle pointerEvents="none" cx={pc.x} cy={pc.y} r={SMOOTH_RADIUS + 4}
                           fill="none" stroke={C.selectedRing} strokeWidth={1.5}
                           strokeDasharray="2,2"/>
-                      : <rect
+                      : <rect pointerEvents="none"
                           x={pc.x - ANCHOR_SIZE - 4} y={pc.y - ANCHOR_SIZE - 4}
                           width={(ANCHOR_SIZE + 4) * 2} height={(ANCHOR_SIZE + 4) * 2}
                           rx={1.5} fill="none"
@@ -210,11 +210,11 @@ export const BezierLayer: React.FC<BezierLayerProps> = ({
                   )}
 
                   {isSmooth ? (
-                    <circle cx={pc.x} cy={pc.y} r={SMOOTH_RADIUS}
+                    <circle pointerEvents="none" cx={pc.x} cy={pc.y} r={SMOOTH_RADIUS}
                       fill={sel ? C.anchorActive : C.anchorSmooth}
                       stroke={C.anchorBorder} strokeWidth={1.5}/>
                   ) : (
-                    <rect
+                    <rect pointerEvents="none"
                       x={pc.x - ANCHOR_SIZE / 2} y={pc.y - ANCHOR_SIZE / 2}
                       width={ANCHOR_SIZE} height={ANCHOR_SIZE} rx={1.5}
                       fill={sel ? C.anchorActive : C.anchorFill}
@@ -234,7 +234,7 @@ export const BezierLayer: React.FC<BezierLayerProps> = ({
                           style={{ cursor: 'crosshair' }}
                           onPointerDown={e => onHandlePointerDown?.(contour.id, pt.id, which, e)}
                         />
-                        <circle cx={hc.x} cy={hc.y} r={HANDLE_RADIUS}
+                        <circle pointerEvents="none" cx={hc.x} cy={hc.y} r={HANDLE_RADIUS}
                           fill={C.handleFill} stroke={C.anchorBorder} strokeWidth={1.5}/>
                       </g>
                     );

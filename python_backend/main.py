@@ -8,6 +8,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 # python_backend/main.py を直接実行した場合の import パス調整
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # === 今回の大動脈で使うルーター ===
 from python_backend.api.routes_font_generator import init_glyph_overrides_table, router as font_generator_router
 from python_backend.api.routes_projects import init_projects_table, router as projects_router
+from python_backend.api.routes_moji import router as moji_router
 
 # === 古い/壊れているルーターは一時的に無効化（エラー回避のため） ===
 # from python_backend.api.routes_font_export import router as font_export_router
@@ -85,6 +87,12 @@ app.add_middleware(
 )
 
 # === 有効化するルーティング ===
+# Serve the shared composer from the same origin as the glyph API.
+effects = BASE_DIR / "moji_effects"
+if effects.is_dir():
+    app.mount("/moji", StaticFiles(directory=effects, html=True), name="moji")
+
+app.include_router(moji_router, prefix="/api")
 app.include_router(projects_router, prefix="/projects")
 app.include_router(font_generator_router, prefix="/api")
 

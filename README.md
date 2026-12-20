@@ -6,7 +6,7 @@
 
 ### 開発中
 
-開発中は、次の3つを同時に動かします。
+ブラウザー版は FastAPI と Vite で動作します。Electron は別途セットアップが必要です。
 
 | プロセス | 役割 | 開発時の接続先 |
 | --- | --- | --- |
@@ -40,27 +40,46 @@ python python_backend\main.py
 
 配布版では、利用者にPythonやNode.jsを別途起動させず、Electronアプリが画面とPythonバックエンドを起動・終了管理する形を目指します。Pythonバックエンドは実行可能ファイル等として同梱し、Electronのアプリ終了時にバックエンドも停止させます。開発用batを配布版の起動方法として流用しないでください。
 
-## 現在の起動・設定状況
+## ブラウザー版の起動と混植連携
 
-このリポジトリの現在の作業ツリーでは、ルートにも `frontend` にも `package.json` がありません。Node依存関係のロックファイル、Pythonの `requirements.txt` も確認できていないため、現状のファイルだけではフロントエンド/Electronの依存関係を再現して起動できません。
+Node.js 22.12 以降の LTS と Python 3.10 以降を使用します。リポジトリのルートで二つのターミナルを開きます。
 
-共有された `package.json` の `dev` は Vite・Electron・Python を同時起動する設計ですが、起動bat側から `frontend` に移動してその `npm run dev` を呼ぶと、どちらの場所をプロジェクトルートとするかが食い違います。特に、ルート実行前提の `electron/...` と `python_backend/...` を参照するスクリプトを `frontend` で実行してはいけません。マニフェストを戻す際に、配置場所・Viteのroot・各コマンドの作業ディレクトリを揃えてください。
+1. 一つ目で `python -m pip install fastapi "pydantic>=2" uvicorn "fonttools>=4.61" "python-multipart>=0.0.22"` を実行し、`python -m uvicorn python_backend.main:app --host 127.0.0.1 --port 8000` で API を起動します。
+2. 二つ目で `cd frontend`、`npm ci`、`npm run dev` を順に実行します。
+3. [FontStudio](http://localhost:5173/#/font-studio) で制御点を動かして保存し、「最新の字形で開く」で [Moji Studio](moji_effects/README.md) に進みます。プロジェクト別の編集にはダッシュボードから対象を開いてください。
 
-また、共有されたbatはPythonとfrontendを別ウィンドウで起動し、Electron起動部分はコメントアウトされています。package script側もPythonを起動する場合、batとscriptの両方からPythonを起動しないようにしてください。起動責任を「bat」か「npm script」のどちらか一方に決めます。
+`frontend` で `npm run build` を実行するとブラウザー版をビルドできます。Electron の起動処理は含みません。
+
+連携テストはルートで `python -m pip install playwright` と `python -m playwright install chromium` の後、`python -m tests.fontapply_handoff` を実行します。一時 DB と専用ポートを使用し、React 画面からの字形編集、保存、混植、再開を検証します。
 
 ## 現在の実装範囲と注意点
 
 - FastAPIは `python_backend/main.py` から起動し、`/health`、プロジェクトCRUD、`/api/glyphs` 系のルートを登録します。ローカルDBは `database/font_studio.db` に作成されます。初回起動時に `database` フォルダーがなくても作成します。
 - グリフ編集画面の「保存」はプロジェクト単位でグリフ形状をSQLiteに保存します。プロジェクトを開かない `/font-studio` の編集は共通領域（project_id=0）に保存されます。既存の共通グリフ保存データは初回起動時に共通領域へ移行されます。DBを削除するとプロジェクトと保存した編集内容も失われるため、定期的にバックアップしてください。
-- FastAPIのfont export、import、analyticsルーターは現在無効化されています。画面に操作があっても、バックエンド側の対応が未完了の機能があります。
+- Moji Studio のフォント合成は同じ端末の FastAPI で `/api/moji/font/ttf` と `/api/moji/font/otf` を使用します。旧 export・import・analytics ルーターは無効のままです。
 - Electronの `main.ts` は開発時にVite (`localhost:5173`) を表示し、フォントIPCは既定でFastAPI (`127.0.0.1:8000`) を呼び出します。接続先は `FONT_API_BASE_URL` で変更できます。
 - ElectronのプロジェクトIPCやPythonステータスの一部はTODO/仮実装です。Electron画面から使うときは、各ボタンがFastAPIへ接続されているか個別に確認してください。
 - `start.bat` は会話で共有されたファイルであり、現リポジトリ内にはありません。READMEの記述と手元のbatが異なる場合は、batの内容を確認してから使ってください。
 
 ## 開発を再開するときの確認順
 
-1. `package.json` とNodeロックファイルをプロジェクト構成に合わせて復元し、`frontend` のVite設定・依存関係とElectronの起動スクリプトのルートを統一する。
+1. ブラウザー版の連携テストを実行し、Electron の起動構成を別途整備する。
 2. Python依存関係を `requirements.txt` 等に固定し、新しい仮想環境からFastAPIを起動できるようにする。
 3. FastAPIの `/health` を確認してから、プロジェクト一覧と `GET /api/glyphs/0041` を確認する。
 4. Vite単体で画面を確認し、その後Electronを加えて、プロジェクト作成・グリフ読み込み・終了時の各プロセス停止を確認する。
 5. 最後に、batを何度起動しても多重起動にならず、関係のないPythonプロセスを終了しないことを確認する。
+
+### Electron 開発版での混植
+
+上の手順で FastAPI と Vite を起動したまま、別のターミナルでリポジトリ直下から
+`npx --yes electron@39.8.10 electron/main.js` を実行します。
+接続先を変更する場合は Vite の `VITE_FONT_API_BASE_URL` と Electron の
+`FONT_API_BASE_URL` を同じ値にします。混植リンクはこの接続先の
+`/moji/` に限定し、親画面の preload を持たない専用ウィンドウで開きます。
+作品の保存領域は通常のブラウザーと別です。
+
+画面のある環境では `npx --yes electron@39.8.10 tests/electron-handoff.cjs`
+で、テスト用の一時プロファイルから「最新の字形で開く」と画面遷移制限を確認できます。ローカルの API でテスト用の書体を2つ生成し、「作品を再開」で復元後に TTF・OTF を一時フォルダーに保存して文字幅を検証します。
+
+Electron の Moji Studio で未保存のまま閉じると、確認画面が開きます。
+Enter または Esc では編集に戻ります。「保存せずに閉じる」を選ぶと最後の端末保存後の変更を破棄します。
