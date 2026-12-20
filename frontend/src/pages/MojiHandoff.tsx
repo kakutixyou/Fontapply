@@ -28,6 +28,7 @@ export function MojiHandoff({ projectId, character, isDirty }: Props) {
         <>
           <a {...link} href={url}>混植を編集・作品を再開</a>
           <a {...link} href={url + '&outlines=latest'}>最新の字形で開く</a>
+          <small>混植をそのまま使う場合は「作品を再開」を選択してください。「最新の字形で開く」は取得した保存字形を優先します。</small>
         </>
       )}
     </nav>

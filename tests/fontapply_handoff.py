@@ -71,7 +71,7 @@ def verify(origin):
         page.click(".top-bar-save-button")
         page.get_by_text("U+0041 を保存しました").wait_for()
         with page.expect_popup() as popup:
-            page.get_by_text("最新の字形で開く").click()
+            page.get_by_role("link", name="最新の字形で開く", exact=True).click()
         tab = popup.value
         tab.wait_for_load_state("domcontentloaded")
         tab.wait_for_function("savedShapes.has('A')")

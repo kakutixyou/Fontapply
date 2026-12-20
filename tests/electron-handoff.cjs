@@ -5,10 +5,60 @@ const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 const { backendUrl } = require("../electron/moji-window.cjs");
 
-const { mkdtempSync } = require("node:fs");
+const { mkdtempSync, readFileSync } = require("node:fs");
 app.setPath("userData", mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "fontapply-test-")));
 require("../electron/main.js");
-setTimeout(() => app.exit(2), 25000);
+setTimeout(() => app.exit(2), 45000);
+
+// Generate tiny, distinct test faces through the local API. No installed
+// fonts or font binaries in the repository are needed.
+async function prepareMix() {
+  async function face(char, width) {
+    const shape = { em: 1000, width, contours: [{ closed: true, points: [
+      {x: 20, y: 0}, {x: 200, y: 700}, {x: 400, y: 0},
+    ] }] };
+    const body = new FormData();
+    body.append("mapping", JSON.stringify({ [char]: shape }));
+    const response = await fetch("/api/moji/font/ttf", {method: "POST", body});
+    if (!response.ok) throw Error("Fixture export failed " + response.status);
+    return addFont(new File([await response.blob()], char + ".ttf"));
+  }
+  doc.text = "あA";
+  doc.useOutlines = false;
+  doc.base = await face("あ", 1000);
+  doc.rules = [{group:"latin", chars:"", rate:100, font:await face("A", 600)}];
+  commit();
+  $("persist").click();
+}
+
+async function verifyDownload(contents, fmt) {
+  const filename = "MojiMix." + fmt;
+  const path = require("node:path").join(app.getPath("userData"), filename);
+  const done = new Promise((resolve, reject) => {
+    contents.session.once("will-download", (event, item, source) => {
+      if (source !== contents || item.getFilename() !== filename) {
+        event.preventDefault();
+        reject(Error("Unexpected download"));
+        return;
+      }
+      item.setSavePath(path);
+      item.once("done", (_, state) => resolve(state));
+    });
+  });
+  await contents.executeJavaScript(`$('fontFormat').value='${fmt}'; $('saveFont').click()`, true);
+  assert.equal(await done, "completed");
+  const bytes = readFileSync(path);
+  assert.equal(bytes.readUInt32BE(), fmt === "ttf" ? 0x00010000 : 0x4f54544f);
+  const widths = await contents.executeJavaScript(`(async () => {
+    const face = await new FontFace("Test${fmt}", "url(data:font/${fmt};base64,${bytes.toString("base64")})").load();
+    document.fonts.add(face);
+    const pen = document.createElement("canvas").getContext("2d");
+    pen.font = "100px Test${fmt}";
+    return ["あ", "A"].map(c => Math.round(pen.measureText(c).width));
+  })()`);
+  assert.deepEqual(widths, [100, 60]);
+  console.log(filename, bytes.length, "bytes", widths);
+}
 app.whenReady().then(async () => {
   const main = BrowserWindow.getAllWindows()[0];
   const editor = main.webContents;
@@ -40,7 +90,7 @@ app.whenReady().then(async () => {
     ))) await delay(50);
   }
   await ready(child);
-  await child.executeJavaScript("$('addRule').click(); $('persist').click()", true);
+  await child.executeJavaScript(`(${prepareMix.toString()})()`, true);
   await ready(child);
   assert.equal(await child.executeJavaScript("$('unsaved').hidden"), true);
   const saved = await child.executeJavaScript("snapshot()");
@@ -77,11 +127,20 @@ app.whenReady().then(async () => {
   isolated.destroy();
 
   const reopened = once(app, "browser-window-created");
-  await editor.executeJavaScript(link + ".click()", true);
+  await editor.executeJavaScript('document.querySelector("a[href*=moji]:not([href*=outlines])").click()', true);
   const [, restored] = await reopened;
   await once(restored.webContents, "did-finish-load");
   await ready(restored.webContents);
   assert.equal(await restored.webContents.executeJavaScript("snapshot()"), saved);
+  const contents = restored.webContents;
+  assert.equal(await contents.executeJavaScript("localFiles.size"), 2);
+  assert.equal(await contents.executeJavaScript(`
+    $('buildFont').click();
+    $('fontDialog').open && !$('fontSources').querySelector('input')
+  `, true), true);
+  for (const fmt of ["ttf", "otf"]) await verifyDownload(contents, fmt);
+  await contents.executeJavaScript("$('closeFont').click()", true);
+  assert.equal(await contents.executeJavaScript("snapshot()"), saved);
   const cleanClose = once(restored, "closed");
   restored.close();
   await cleanClose;
