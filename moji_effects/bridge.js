@@ -451,3 +451,38 @@ async function openProject() {
   }
 }
 if (linked) openProject();
+
+// A static cmap can only map each Unicode scalar once. Never silently
+// replace conflicting positional choices with the last occurrence.
+function fontManifest() {
+  const map = new Map();
+  const shapes = new Map(
+    Object.entries(outlineData?.glyphs ?? {}).map(([hex, glyph]) => [
+      String.fromCodePoint(parseInt(hex, 16)),
+      { em: outlineData.metrics.units_per_em, width: glyph.width, contours: glyph.contours },
+    ]),
+  );
+  for (const { char, font, ruleIndex } of compose(doc).chars) {
+    if ([...char].length !== 1)
+      throw Error("複数の文字コードを含む字形には対応していません。");
+    const value = shapeFor(doc, char, ruleIndex) ? shapes.get(char) : font;
+    if (!value) throw Error("字形が取得できません。");
+    if (map.has(char) && map.get(char) !== value)
+      throw Error("「" + char + "」の書体が複数あります。同じ文字の指定を統一してください。");
+    map.set(char, value);
+  }
+  if (!map.size) throw Error("文字を入力してください。");
+  return Object.fromEntries(map);
+}
+$("fontManifest").onclick = () => {
+  try {
+    if ($("resume").disabled || (linked && doc.useOutlines &&
+        (!outlineData || $("reloadGlyphs").disabled)))
+      throw Error("作品と保存字形の読み込みを確認してください。");
+    const data = JSON.stringify(fontManifest(), null, 2);
+    download(new Blob([data], { type: "application/json" }), "moji-font.json");
+    notice("合成用 JSON を出力しました。書体ファイルは含みません。README の手順で合成できます。");
+  } catch (error) {
+    notice(error.message);
+  }
+};
