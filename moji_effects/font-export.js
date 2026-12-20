@@ -63,6 +63,12 @@
       if (active) return;
       const body = new FormData();
       const family = $("fontFamily").value.trim() || "Moji Mix";
+      // Reject bad names before transferring potentially large font files.
+      if (!/^[\p{L}\p{N} _-]{1,32}$/u.test(family) || !/[\p{L}\p{N}]/u.test(family)) {
+        status.textContent = "書体名には文字か数字を含め、記号は半角空白・ハイフン・下線を使ってください。";
+        $("fontFamily").focus();
+        return;
+      }
       body.append("family", family);
       body.append("mapping", JSON.stringify(map));
       for (const read of files) body.append("source", read(), "source.font");

@@ -2,13 +2,13 @@
 
 ## Fontapply から混植を引き継ぐ
 
-1. リポジトリのルートで Python 3.10 以降の環境に `python -m pip install fastapi "pydantic>=2" uvicorn` を導入し、`python -m uvicorn python_backend.main:app --host 127.0.0.1 --port 8000` を実行します。
+1. リポジトリのルートで Python 3.10 以降の環境に `python -m pip install fastapi "pydantic>=2" uvicorn "fonttools>=4.61" "python-multipart>=0.0.22"` を導入し、`python -m uvicorn python_backend.main:app --host 127.0.0.1 --port 8000` を実行します。
 2. FontStudio の字形を保存してMoji Studio の「混植を編集・作品を再開」を開きます。「最新の字形で開く」は端末の混植・演出を復元し、取得に成功した場合に最新の字形を優先します。端末保存分は「端末に保存」を押すまで変わりません。フロントエンドを起動していない場合は [共通領域の混植画面](http://127.0.0.1:8000/moji/?project=0&mode=mix) を開けます。project=0 を実在するプロジェクト番号に変えると保存先を切り替えられます。
 3. 混植画面で文章と書体を設定します。「保存字形を優先」がオンなら編集済みの字形と送り幅が優先されます。「文字別の書体を確認」で割り当てを確認できます。別画面で字形を保存し直したときは「字形を再取得」を押します。
 4. 「この混植を Moji Studio で加工」で編集内容を保ったまま演出に移ります。レシピの書体も適用するときだけ「レシピで混植を維持」を解除します。
 5. 「端末に保存」は同じブラウザー、接続先、プロジェクト番号ごとに1件を上書きします。混植、演出、使用中の追加フォント、再生位置、選択レイヤー、混植を維持する設定を IndexedDB に保存します。復元後は保存時のフレームで一時停止します。Fontapply の混植画面（project 指定、mode=mix）から再訪すると、同じプロジェクトの端末保存分を自動復元します。初回は選択文字を含むサンプルを表示します。復元中に編集すると入力内容を優先します。単体起動時や手動で読み直すときは「端末から復元」を押してください。取得済みのプロジェクトの字形と送り幅も端末に保存します。再訪時は保存時点の字形を使い、「字形を再取得」でサーバーの最新版に切り替えます。変更を残すには再度「端末に保存」を押します。旧データは初回のみサーバーから取得します。JSON 出力には字形データを含みません。サイトデータを消すと端末保存分も消えます。ブラウザーの保存領域はサーバー側のプロジェクト削除とは連動しません。追加書体は localhost または HTTPS で利用してください。
 
-テストは `python -m pip install httpx` を導入し `python -m unittest discover -s tests -p test_moji_bridge.py` を実行します。テスト用の一時 DB を使用します。
+テストは `python -m pip install httpx playwright` と `python -m playwright install chromium` の後、リポジトリ直下で `python -m unittest discover -s tests -p "test_moji*.py"` を実行します。FFmpeg と ffprobe があると動画のフレームも検証します。テスト用の一時 DB を使用します。
 
 ## 単体起動
 
@@ -31,7 +31,7 @@ python -m http.server 8700 --bind 127.0.0.1 --directory moji_effects
 ## 構成と検証
 
 - engine.js は書記素の分割、混植、配置、Canvas 2D 描画を担当します。studio.js は操作、履歴、JSON v1 の検証と入出力を担当します。bridge.js はプロジェクト連携と端末保存を担当します。単体起動では保存字形の参照を行いません。
-- 一行80 UTF-16 単位、16ルール、32層まで。書記素単位の描画により字間カーニングや連続した文字の合字は再現できません。出力は1600×900の静止画です。
+- 一行80 UTF-16 単位、16ルール、32層まで。書記素単位の描画により字間カーニングや連続した文字の合字は再現できません。PNG と WebM は1600×900です。フォント合成は下記の手順を参照してください。
 - Node.js 20以上で `node moji_effects/test.cjs` を実行できます。
 
 ### 複数タブでの保存

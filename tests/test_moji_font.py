@@ -105,6 +105,12 @@ class ManifestTests(unittest.TestCase):
                         "name": "source.ttf", "mimeType": "font/ttf",
                         "buffer": build_font({c: shape(width) for c in char}, {}, "ttf"),
                     })
+                posts = []
+                page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+                page.fill("#fontFamily", "invalid/name")
+                page.click("#saveFont")
+                self.assertIn("書体名", page.inner_text("#fontStatus"))
+                self.assertEqual(posts, [])
                 page.fill("#fontFamily", "星空 ABC")
                 for fmt in ("ttf", "otf"):
                     page.select_option("#fontFormat", fmt)
