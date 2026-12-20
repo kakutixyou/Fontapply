@@ -24,7 +24,7 @@ async def export_font(request: Request, fmt: Literal["ttf", "otf"]):
     except ImportError:
         raise HTTPException(503, "fonttools と python-multipart をインストールしてください。")
     try:
-        async with request.form(max_files=16, max_fields=1, max_part_size=2**21) as form:
+        async with request.form(max_files=16, max_fields=2, max_part_size=2**21) as form:
             mapping = json.loads(form["mapping"])
             if not isinstance(mapping, dict) or not 1 <= len(mapping) <= 1024:
                 raise ValueError("1〜1024文字に対応しています。")
@@ -38,7 +38,7 @@ async def export_font(request: Request, fmt: Literal["ttf", "otf"]):
                 if raw[:4] not in (b"OTTO", b"\x00\x01\x00\x00"):
                     raise ValueError("単体の TTF または OTF を指定してください。")
                 sources[key] = raw
-            result = await run_in_threadpool(build_font, mapping, sources, fmt)
+            result = await run_in_threadpool(build_font, mapping, sources, fmt, form.get("family", "Moji Mix"))
     except HTTPException:
         raise
     except ValueError as exc:

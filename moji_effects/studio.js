@@ -223,6 +223,10 @@ for (const box of rangeBoxes) box.onchange = () => {
   doc.exportRanges = rangeBoxes.filter(b => b.checked).map(b => b.value);
   commit(false);
 };
+$("fontFamily").oninput = e => {
+  doc.fontFamily = e.target.value;
+  commit(false);
+};
 $("extraGlyphs").oninput = e => {
   doc.extraGlyphs = e.target.value;
   commit(false);
@@ -238,6 +242,7 @@ $("videoSeconds").onblur = e => {
 
 function ui() {
   for (const box of rangeBoxes) box.checked = !!doc.exportRanges?.includes(box.value);
+  $("fontFamily").value = doc.fontFamily ?? "";
   $("extraGlyphs").value = doc.extraGlyphs ?? "";
   $("videoSeconds").value = doc.videoSeconds ?? 4;
   index = Math.min(index, doc.layers.length - 1);
@@ -390,8 +395,8 @@ for (const key in recipes)
       next.base = doc.base;
       next.rules = structuredClone(doc.rules);
     }
-    const { exportRanges, extraGlyphs, videoSeconds } = doc;
-    doc = { ...next, useOutlines: !!doc.useOutlines, exportRanges, extraGlyphs, videoSeconds };
+    const { exportRanges, extraGlyphs, videoSeconds, fontFamily } = doc;
+    doc = { ...next, useOutlines: !!doc.useOutlines, exportRanges, extraGlyphs, videoSeconds, fontFamily };
     index = 2;
     commit();
   });
@@ -508,6 +513,8 @@ function validate(d) {
   return (
     d?.version === 1 &&
     (d.videoSeconds === undefined || num(d.videoSeconds, 1, 30)) &&
+    (d.fontFamily === undefined || (str(d.fontFamily) && d.fontFamily.length <= 32 &&
+      !/[\r\n]/.test(d.fontFamily))) &&
     (d.extraGlyphs === undefined || (typeof d.extraGlyphs === "string" &&
       d.extraGlyphs.length <= 512 && !/[\r\n]/.test(d.extraGlyphs))) &&
     (d.exportRanges === undefined || list(d.exportRanges, 0, rangeBoxes.length,

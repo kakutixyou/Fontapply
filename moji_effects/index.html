@@ -320,6 +320,8 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
     <h2 id="fontTitle">混植フォントを保存</h2>
     <p>本文と追加文字を単色で合成します。影や色は含みません。書体名に対応するファイルを選んでください。</p>
     <form id="fontForm">
+      <label>書体名 <input id="fontFamily" type="text" maxlength="32" placeholder="Moji Mix"></label>
+      <small>複数の作品をインストールするときは別々の名前を付けてください。</small>
       <div id="fontSources"></div>
       <p>選んだ書体と字形をこの端末の API に送ります。改変が許可された信頼できる書体を使用してください。</p>
       <label>形式 <select id="fontFormat"><option value="ttf">TTF</option><option value="otf">OTF</option></select></label>

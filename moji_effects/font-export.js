@@ -62,6 +62,8 @@
       event.preventDefault();
       if (active) return;
       const body = new FormData();
+      const family = $("fontFamily").value.trim() || "Moji Mix";
+      body.append("family", family);
       body.append("mapping", JSON.stringify(map));
       for (const read of files) body.append("source", read(), "source.font");
       const fmt = $("fontFormat").value;
@@ -78,7 +80,7 @@
         }
         const blob = await response.blob();
         if (blob.type !== "font/" + fmt) throw Error();
-        download(blob, "MojiMix." + fmt);
+        download(blob, (family === "Moji Mix" ? "MojiMix" : "Moji-" + family) + "." + fmt);
         status.textContent = "ダウンロードを開始しました。";
       } catch {
         status.textContent = "FastAPI の起動と接続先を確認してください。";

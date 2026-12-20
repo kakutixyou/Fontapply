@@ -40,6 +40,7 @@ class FontTests(unittest.TestCase):
 class ManifestTests(unittest.TestCase):
     setUp = storage.StorageTests.setUp
     tab = storage.StorageTests.tab
+    action = storage.StorageTests.action
 
     def test_export(self):
         page = self.tab()
@@ -104,16 +105,30 @@ class ManifestTests(unittest.TestCase):
                         "name": "source.ttf", "mimeType": "font/ttf",
                         "buffer": build_font({c: shape(width) for c in char}, {}, "ttf"),
                     })
+                page.fill("#fontFamily", "星空 ABC")
                 for fmt in ("ttf", "otf"):
                     page.select_option("#fontFormat", fmt)
                     with page.expect_download(timeout=5000) as result:
                         page.click("#saveFont")
-                    self.assertEqual(result.value.suggested_filename, "MojiMix." + fmt)
+                    self.assertEqual(result.value.suggested_filename, "Moji-星空 ABC." + fmt)
                     with TTFont(result.value.path()) as font:
+                        self.assertEqual(font["name"].getDebugName(1), "星空 ABC")
+                        ps = font["name"].getDebugName(6)
+                        self.assertTrue(ps.isascii())
+                        if fmt == "otf":
+                            self.assertEqual(font["CFF "].cff.fontNames, [ps])
                         cmap = font.getBestCmap()
                         self.assertEqual(set(cmap), set(map(ord, kana + latin)))
                         self.assertEqual([font["hmtx"][cmap[ord(c)]][0] for c in "あAZん"], [1000, 600, 600, 1000])
                 self.assertEqual(page.input_value("#copy"), "あA")
+                page.click("#closeFont")
+                self.action(page, "persist", "保存しました")
+                page.click("#buildFont")
+                page.fill("#fontFamily", "変更")
+                page.click("#closeFont")
+                page.once("dialog", lambda dialog: dialog.accept())
+                page.click("#resume")
+                page.wait_for_function("$('fontFamily').value === '星空 ABC'")
                 url = origin + "/api/moji/font/ttf"
                 self.assertEqual(page.request.post(url, headers={"Origin": "https://example.org"}).status, 403)
                 self.assertEqual(page.request.post(url, headers={"Origin": origin},

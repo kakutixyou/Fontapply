@@ -1,6 +1,8 @@
 """Build a static Unicode subset from resolved Moji assignments, entirely offline."""
 import argparse
 import json
+import re
+import zlib
 from io import BytesIO
 from pathlib import Path
 
@@ -41,10 +43,21 @@ def project_path(shape):
     return pen
 
 
-def build_font(assignments, sources, fmt):
+def build_font(assignments, sources, fmt, family="Moji Mix"):
     """Map each character to a source key or a project shape. Sources are bytes."""
     if fmt not in ("ttf", "otf") or not 1 <= len(assignments) <= 4096:
         raise ValueError("TTF/OTF、1〜4096文字に対応しています")
+    if not isinstance(family, str) or not re.fullmatch(r"[\w ー-]{1,32}", family):
+        raise ValueError("書体名は32文字以内の文字・数字・空白・ハイフン・下線で指定してください。")
+    family = family.strip()
+    if not any(c.isalnum() for c in family):
+        raise ValueError("書体名には文字か数字を含めてください。")
+    # CFF and PostScript identifiers require ASCII even for Japanese families.
+    ascii_name = re.sub(r"[^A-Za-z0-9_-]", "", family) or "Moji"
+    if family != "Moji Mix":
+        ascii_name += f"-{zlib.crc32(family.encode()):08X}"
+    ps_name = ascii_name + "-Regular"
+    cff_family = family if family.isascii() else ascii_name
     ttf = fmt == "ttf"
     builder = FontBuilder(EM, isTTF=ttf)
     cache, glyphs, metrics, cmap = {}, {}, {}, {}
@@ -103,12 +116,12 @@ def build_font(assignments, sources, fmt):
     if ttf:
         builder.setupGlyf(glyphs)
     else:
-        builder.setupCFF("MojiMix-Regular", {"FullName": "Moji Mix Regular",
-                         "FamilyName": "Moji Mix", "Weight": "Regular"}, glyphs, {})
+        builder.setupCFF(ps_name, {"FullName": cff_family + " Regular",
+                         "FamilyName": cff_family, "Weight": "Regular"}, glyphs, {})
     builder.setupHorizontalMetrics(metrics)
     builder.setupHorizontalHeader(ascent=top, descent=bottom)
-    builder.setupNameTable({"familyName": "Moji Mix", "styleName": "Regular",
-                            "psName": "MojiMix-Regular", "fullName": "Moji Mix Regular"})
+    builder.setupNameTable({"familyName": family, "styleName": "Regular",
+                            "psName": ps_name, "fullName": family + " Regular"})
     builder.setupOS2(sTypoAscender=top, sTypoDescender=bottom,
                      usWinAscent=top, usWinDescent=-bottom)
     builder.setupPost()
@@ -121,11 +134,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--family", default="Moji Mix")
     parser.add_argument("--source", action="append", default=[], metavar="KEY=FILE")
     args = parser.parse_args()
     sources = {key: Path(path).read_bytes() for key, path in
                (item.split("=", 1) for item in args.source)}
     data = build_font(json.loads(args.manifest.read_text(encoding="utf-8")),
-                      sources, args.output.suffix[1:].lower())
+                      sources, args.output.suffix[1:].lower(), args.family)
     with args.output.open("xb") as out:
         out.write(data)
