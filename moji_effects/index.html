@@ -264,6 +264,12 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
         >
       </div>
       <article>
+        <h2>動画の書き出し</h2>
+        <div class="row"><label>1周の秒数 <input id="videoSeconds" type="number" min="1" max="30" value="4" required></label>
+        <button id="exportWebm">WebM を保存</button></div>
+        <small id="videoStatus" role="status">1600 × 900 ・ 背景色あり ・ 音声なし</small>
+      </article>
+      <article>
         <h2>混植と演出のレシピ</h2>
         <div class="row" id="recipes"></div>
         <p id="description"></p>
@@ -293,7 +299,14 @@ body.mix main aside:last-child,body.mix section article,body.mix canvas+.row{dis
       <div id="settings"></div>
     </aside>
   </main>
+  <dialog id="videoDialog" aria-labelledby="videoHeading">
+    <h2 id="videoHeading">動画を書き出しています</h2>
+    <p>このタブを表示したままお待ちください。</p>
+    <progress id="videoProgress" value="0" max="100" aria-label="書き出し進捗"></progress>
+    <button id="cancelVideo">中止</button>
+  </dialog>
   <script src="engine.js"></script>
   <script src="studio.js"></script>
 <script src="bridge.js"></script>
+  <script src="video.js"></script>
 </html>
